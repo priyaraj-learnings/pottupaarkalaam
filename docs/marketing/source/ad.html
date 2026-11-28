@@ -1,0 +1,89 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: 'Noto Sans Tamil'; src: url('noto-sans-tamil.woff2') format('woff2'); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+body { font-family: 'Noto Sans Tamil', system-ui, sans-serif; background: #fff8f1; color: #1c1917; }
+.ad { position: relative; overflow: hidden; display: flex; flex-direction: column;
+  background: radial-gradient(circle at 100% 0%, rgba(245,158,11,.28), transparent 40%), radial-gradient(circle at 0% 100%, rgba(194,24,91,.14), transparent 45%), #fff8f1; }
+.brand { display: flex; align-items: center; gap: .5em; }
+.brand img { height: 1.9em }
+.brand b { font-weight: 900; letter-spacing: -.01em; background: linear-gradient(90deg,#b3124f,#e0337a 55%,#f59e0b); -webkit-background-clip: text; color: transparent; }
+.brand small { display: block; font-size: .5em; color: #78716c; font-weight: 600 }
+h1 { font-weight: 900; line-height: 1.15; letter-spacing: -.01em; color: #1c1917 }
+h1 em { font-style: normal; color: #c2185b }
+.sub { color: #44403c; line-height: 1.4 }
+.pair { display: flex; align-items: center; justify-content: center; }
+.card { position: relative; border-radius: 28px; overflow: hidden; box-shadow: 0 18px 40px rgba(127,15,60,.18); background: #fff; border: 6px solid #fff }
+.card img { display: block; width: 100%; height: 100%; object-fit: cover }
+.tag { position: absolute; left: 12px; top: 12px; background: rgba(255,255,255,.92); border-radius: 999px; padding: .25em .7em; font-weight: 800; color: #292524 }
+.tag.after { color: #a3134d }
+.arrow { font-weight: 900; color: #c2185b }
+.steps { display: flex; gap: .6em; flex-wrap: wrap; }
+.step { background: #fff; border-radius: 999px; padding: .35em .8em; font-weight: 800; color: #7f0f3c; box-shadow: 0 2px 0 rgba(127,15,60,.08); border: 2px solid #f8c6da }
+.cta { display: flex; align-items: center; gap: .8em; }
+.button { background: linear-gradient(135deg,#a3134d,#c2185b 55%,#d02068); color: #fff; font-weight: 900; border-radius: 999px; padding: .55em 1.1em; box-shadow: 0 10px 24px rgba(163,19,77,.3) }
+.free { background: #ecfdf5; color: #065f46; font-weight: 800; border-radius: 16px; padding: .35em .8em; border: 2px solid #a7f3d0 }
+.qr { background: #fff; border-radius: 18px; padding: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.08); text-align: center; font-weight: 700; color: #57534e }
+.qr img { display: block }
+.foot { color: #78716c; line-height: 1.35 }
+</style></head><body><div id="root"></div>
+<script>
+const T = {
+  en: {
+    h1: 'See the saree <em>on you</em> before you buy it.',
+    sub: 'Photograph the fabric. Add your selfie. See yourself wearing it in about a minute.',
+    steps: ['📷 Fabric photo', '🤳 Your selfie', '✨ You, wearing it'],
+    before: 'Your photo of the saree', after: 'You, wearing it ✨',
+    free: '🎁 Free pictures every month*', button: 'Try free → pp.inaivuit.com', scan: 'Scan to try',
+    foot: '*With a verified mobile number. Pictures are AI-made previews; real clothes may look different. Sarees, blouses, chudidhar, lehenga, dhoti & more.',
+  },
+  ta: {
+    h1: 'வாங்கும் முன், புடவை <em>உங்கள் மேல்</em> எப்படி இருக்கும் என்று பாருங்கள்!',
+    sub: 'துணியைப் படம் எடுங்கள். உங்கள் செல்ஃபியைச் சேருங்கள். ஒரு நிமிடத்தில் நீங்கள் அணிந்திருப்பதைப் பாருங்கள்.',
+    steps: ['📷 துணியின் படம்', '🤳 உங்கள் செல்ஃபி', '✨ நீங்கள் அணிந்தபடி'],
+    before: 'நீங்கள் எடுத்த புடவைப் படம்', after: 'அதை அணிந்த நீங்கள் ✨',
+    free: '🎁 மாதந்தோறும் இலவசப் படங்கள்*', button: 'இலவசமாகப் பாருங்கள் → pp.inaivuit.com', scan: 'ஸ்கேன் செய்யுங்கள்',
+    foot: '*சரிபார்த்த மொபைல் எண்ணுடன். படங்கள் AI உருவாக்கிய முன்னோட்டம்; உண்மையான உடை வேறுபட்டுத் தோன்றலாம். புடவை, ரவிக்கை, சுடிதார், லெஹங்கா, வேஷ்டி மற்றும் பல.',
+  },
+}
+const q = new URLSearchParams(location.search)
+const lang = q.get('lang') || 'en', fmt = q.get('fmt') || 'square'
+const t = T[lang]
+const S = { square: [1080, 1080], story: [1080, 1920], wide: [1200, 628] }[fmt]
+const root = document.getElementById('root')
+const brand = `<div class="brand"><img src="logo.svg"><div><b>PottuPaarkalaam</b><small>போட்டுப்பார்க்கலாம்</small></div></div>`
+const pair = (w, h, f) => `<div class="pair" style="gap:${f * .6}px">
+  <div class="card" style="width:${w}px;height:${h}px"><img src="before.jpg"><span class="tag" style="font-size:${f}px">${t.before}</span></div>
+  <div class="arrow" style="font-size:${f * 2.4}px">→</div>
+  <div class="card" style="width:${w}px;height:${h}px"><img src="after.jpg"><span class="tag after" style="font-size:${f}px">${t.after}</span></div></div>`
+const qr = px => `<div class="qr" style="font-size:${px * .12}px"><img src="qr.png" style="width:${px}px;height:${px}px">${t.scan}</div>`
+const ta = lang === 'ta'
+let html
+if (fmt === 'square') html = `<div class="ad" style="width:1080px;height:1080px;padding:48px 60px 40px;gap:${ta ? 18 : 22}px">
+  <div style="font-size:34px">${brand}</div>
+  <h1 style="font-size:${ta ? 50 : 64}px">${t.h1}</h1>
+  ${pair(ta ? 360 : 380, ta ? 440 : 470, ta ? 18 : 21)}
+  <div class="cta" style="font-size:${ta ? 26 : 30}px;justify-content:space-between">
+    <div style="display:flex;flex-direction:column;gap:14px"><span class="free">${t.free}</span><span class="button">${t.button}</span></div>
+    ${qr(130)}</div>
+  <p class="foot" style="font-size:${ta ? 15 : 17}px">${t.foot}</p></div>`
+if (fmt === 'story') html = `<div class="ad" style="width:1080px;height:1920px;padding:110px 70px 70px;gap:30px">
+  <div style="font-size:44px">${brand}</div>
+  <h1 style="font-size:${ta ? 66 : 84}px">${t.h1}</h1>
+  <p class="sub" style="font-size:${ta ? 34 : 40}px">${t.sub}</p>
+  ${pair(ta ? 420 : 440, ta ? 520 : 560, ta ? 22 : 25)}
+  <div class="steps" style="font-size:${ta ? 28 : 32}px;justify-content:center">${t.steps.map(s => `<span class="step">${s}</span>`).join('')}</div>
+  <div class="cta" style="font-size:${ta ? 32 : 38}px;justify-content:space-between;margin-top:auto">
+    <div style="display:flex;flex-direction:column;gap:18px"><span class="free">${t.free}</span><span class="button">${t.button}</span></div>
+    ${qr(190)}</div>
+  <p class="foot" style="font-size:${ta ? 22 : 24}px">${t.foot}</p></div>`
+if (fmt === 'wide') html = `<div class="ad" style="width:1200px;height:628px;padding:40px 48px;flex-direction:row;gap:36px;align-items:center">
+  <div style="flex:1;display:flex;flex-direction:column;gap:${ta ? 14 : 18}px">
+    <div style="font-size:28px">${brand}</div>
+    <h1 style="font-size:${ta ? 34 : 46}px">${t.h1}</h1>
+    <p class="sub" style="font-size:${ta ? 18 : 21}px">${t.sub}</p>
+    <div class="cta" style="font-size:${ta ? 19 : 22}px;flex-wrap:wrap"><span class="button">${t.button}</span><span class="free">${t.free}</span></div>
+    <p class="foot" style="font-size:12px">${t.foot}</p></div>
+  ${pair(250, 330, 14)}</div>`
+root.innerHTML = html
+</script></body></html>
