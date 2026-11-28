@@ -251,13 +251,25 @@ by running step 1 again (it publishes the same Hosting settings, which empties F
 
 ## 5. Hourly cleanup (photos are deleted after 3 days)
 
+For production (for UAT use `PROJECT=pottupaarkalaam-uat; SERVICE=pottupaarkalaam-uat`); it looks up the service
+address and the secret itself:
+
 ```bash
-gcloud scheduler jobs create http pp-cleanup --location=asia-south1 --schedule="17 * * * *" \
-  --uri="https://<service address>/api/cron/cleanup" --http-method=POST \
-  --headers="Authorization=Bearer <CRON_SECRET>"
+PROJECT=pottupaarkalaam-production; SERVICE=pottupaarkalaam
+URL=$(gcloud run services describe $SERVICE --region asia-south1 --project $PROJECT --format='value(status.url)')
+SECRET=$(gcloud secrets versions access latest --secret CRON_SECRET --project $PROJECT)
+gcloud scheduler jobs create http pp-cleanup --project $PROJECT --location asia-south1 --schedule "17 * * * *" \
+  --time-zone "Etc/UTC" --uri "$URL/api/cron/cleanup" --http-method POST \
+  --headers "Authorization=Bearer $SECRET" --attempt-deadline 300s
+gcloud scheduler jobs run pp-cleanup --project $PROJECT --location asia-south1
 ```
 
-It deletes photos and pictures older than 3 days and refunds any picture that never finished. (History never shows
+Check: `gcloud scheduler jobs list --location asia-south1 --project $PROJECT` shows `pp-cleanup` ENABLED. Without this
+job, photos are not deleted after 3 days (the Privacy Policy promises it) and the monthly email is not sent. If you
+change `CRON_SECRET`, update the job's header too (`gcloud scheduler jobs update http pp-cleanup … --update-headers`).
+
+It deletes photos and pictures older than 3 days, refunds any picture that never finished, sends the monthly email on
+the 1st, and clears old records (deleted accounts' sign-in details after 180 days, the usage log after a year). (History never shows
 anything older than 3 days, even between runs.)
 
 ---
