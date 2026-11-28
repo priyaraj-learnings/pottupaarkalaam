@@ -1,4 +1,4 @@
-import type { CoupleRole, GarmentSource, LookKind, PairRole, Pricing } from '@/lib/rules'
+import type { CoupleRole, GarmentSource, LookKind, PairRole, Pricing, StarterPack } from '@/lib/rules'
 
 // What the API returns (lib/server/*), for the screens.
 
@@ -25,6 +25,15 @@ export type Account = {
   referralCode: string
   referralCredits: number
   friendsJoined: number
+  // The starter pack is still open to this account (no recharge yet).
+  starterAvailable: boolean
+  // Finished pictures made so far (for the "Rate us" card).
+  completedPictures: number
+  // Blocked by the admin for breaking the Terms (cannot make pictures or pay).
+  blocked: boolean
+  blockedReason: string | null
+  // When the itemised "how my data is used" notice was agreed to (null: ask).
+  dataConsentAt: string | null
 }
 
 export type AppSettings = {
@@ -46,6 +55,12 @@ export type AppSettings = {
   // Refer a friend: credits each side gets (0: off), up to this many friends.
   referralCredits: number
   referralMaxPerPerson: number
+  // The starter pack (first recharge only), or null when off.
+  starterPack: StarterPack | null
+  // "Rate us on Google" link, or null.
+  googleReviewUrl: string | null
+  // On receipts, once registered for GST.
+  gstin: string | null
 }
 
 export type Me = {
@@ -71,6 +86,10 @@ export type LookView = {
   refunded: boolean
   createdAt: string
   expiresAt: string
+  // "Report a problem" (finished, within its 3 days, not reported yet).
+  canReport?: boolean
+  problemStatus?: 'OPEN' | 'REFUNDED' | 'DECLINED' | null
+  problemReply?: string | null
 }
 
 export type RechargeView = {
@@ -83,6 +102,9 @@ export type RechargeView = {
   autoVerified: boolean
   rejectionReason: string | null
   createdAt: string
+  // Approved recharges: the receipt number and when it was approved.
+  receiptNo: string | null
+  approvedAt: string | null
 }
 
 export const isFinished = (look: Pick<LookView, 'status'>) => look.status === 'COMPLETED' || look.status === 'FAILED'

@@ -251,13 +251,25 @@ by running step 1 again (it publishes the same Hosting settings, which empties F
 
 ## 5. Hourly cleanup (photos are deleted after 3 days)
 
+For production (for UAT use `PROJECT=pottupaarkalaam-uat; SERVICE=pottupaarkalaam-uat`); it looks up the service
+address and the secret itself:
+
 ```bash
-gcloud scheduler jobs create http pp-cleanup --location=asia-south1 --schedule="17 * * * *" \
-  --uri="https://<service address>/api/cron/cleanup" --http-method=POST \
-  --headers="Authorization=Bearer <CRON_SECRET>"
+PROJECT=pottupaarkalaam-production; SERVICE=pottupaarkalaam
+URL=$(gcloud run services describe $SERVICE --region asia-south1 --project $PROJECT --format='value(status.url)')
+SECRET=$(gcloud secrets versions access latest --secret CRON_SECRET --project $PROJECT)
+gcloud scheduler jobs create http pp-cleanup --project $PROJECT --location asia-south1 --schedule "17 * * * *" \
+  --time-zone "Etc/UTC" --uri "$URL/api/cron/cleanup" --http-method POST \
+  --headers "Authorization=Bearer $SECRET" --attempt-deadline 300s
+gcloud scheduler jobs run pp-cleanup --project $PROJECT --location asia-south1
 ```
 
-It deletes photos and pictures older than 3 days and refunds any picture that never finished. (History never shows
+Check: `gcloud scheduler jobs list --location asia-south1 --project $PROJECT` shows `pp-cleanup` ENABLED. Without this
+job, photos are not deleted after 3 days (the Privacy Policy promises it) and the monthly email is not sent. If you
+change `CRON_SECRET`, update the job's header too (`gcloud scheduler jobs update http pp-cleanup … --update-headers`).
+
+It deletes photos and pictures older than 3 days, refunds any picture that never finished, sends the monthly email on
+the 1st, and clears old records (deleted accounts' sign-in details after 180 days, the usage log after a year). (History never shows
 anything older than 3 days, even between runs.)
 
 ---
@@ -311,9 +323,12 @@ small ones (HDFC Bank, for example, only texts for UPI credits from Rs 500). No 
    - Header: `Authorization: Bearer <PAYMENT_WEBHOOK_SECRET>`
 4. In Android settings, turn **battery optimisation off** for that app so it is not stopped in the background.
 
-Either way, set the Cloud Build substitution `_PAYMENT_SMS_SENDERS` to the bank's SMS sender ID and/or alert email
-domain (e.g. `HDFCBK,HDFCBANK.NET`) so alerts from anyone else are ignored, and redeploy. `/admin` → Settings shows
-when the last bank alert was read.
+Either way, add your bank under `/admin` → Settings → Payments → **Trusted bank senders**: its SMS sender ID (the
+6 letters in `VM-HDFCBK-S`, e.g. `HDFCBK`) and/or its exact alert email address (e.g. `alerts@hdfcbank.net`).
+**Until a sender is there, no alert approves a recharge** (since 13 November 2026: anyone can send an SMS or email
+that looks like a bank's). Emails count only when the Gmail script saw Gmail's DMARC pass for them, so paste the
+current script again if yours was copied before then. (The old `_PAYMENT_SMS_SENDERS` Cloud Build substitution still
+works as a fallback, with exact IDs.) `/admin` → Settings shows when the last bank alert was read.
 
 Test it (replace the secret; use a made-up UTR):
 

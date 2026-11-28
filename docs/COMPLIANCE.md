@@ -21,6 +21,8 @@ This is an engineering record, not legal advice: have a lawyer review it before 
 | DPDP Act 2023, s.5 and s.6 (notice matches the purpose) | Say why the mobile number is collected and what is kept | Free credits only with a number verified by SMS code (migration `20261030000100`): Terms §4 and the Privacy Policy (English and Tamil) say so, give the purpose (one set of free credits per number a month) and the one-way code kept to month end after deleting the account or changing the number. Google or email accounts can use paid credits without a number, so giving it stays a choice |
 | DPDP Act 2023, s.6 (separate consent for marketing) | Offers by email only with their own tick; easy to withdraw | "Send me offers and news by email" (`accounts.email_offers_ok`, off by default, migration `20261110000100`) is separate from WhatsApp / SMS offers. The monthly "free pictures are back" email is account news about the customer's free credits, with an account-menu switch and a signed one-click unsubscribe link (List-Unsubscribe, RFC 8058) in every email (`lib/server/email.ts`). Resend listed as a processor in the Privacy Policy |
 | Consumer Protection (E-Commerce) Rules 2020; fair referral terms | Clear conditions for invite rewards | Terms §4 "Invite friends": who qualifies (new account within 7 days, verified number), limit per person, once per number, may end any time; enforced in SQL (`claim_referral`, `settle_referral`) |
+| DPDP Act 2023, s.6 (people in sample model photos) | Consent of the person shown | /admin Settings → Models & shops refuses a sample model without the admin ticking that the person agreed in writing (`lib/server/samples.ts`); Terms §4 limits how customers use those pictures |
+| IT Rules 2021, rule 3(3), collage and notifications | AI label stays on shared pictures | The "Help me choose" collage keeps each picture's label and adds "AI-generated pictures" in its footer (`lib/client/collage.ts`); notifications carry no personal data (`lib/server/push.ts`) |
 | Consumer Protection Act 2019 (no misleading statements) | What the Terms promise matches the service | Terms §4 no longer says every account gets free credits (terms version `2026-10-30.1`) |
 | DPDP Act 2023, s.5 and s.8(7) (website visits) | Say what is collected; keep it no longer than needed | Visits counted without cookies or a third party (`lib/server/visits.ts`, migration `20261030000200`): a one-way code of address and browser with a daily key, kept for that day only (`purge_site_visitors`, hourly); only counts per day stay. Privacy Policy (English and Tamil), terms version `2026-10-30.2` |
 | E-Commerce Rules 2020, rule 4(2) | Customer care phone number | `COMPANY.supportPhone` in Terms §1 and §10, Privacy Policy and the account menu |
@@ -39,6 +41,33 @@ This is an engineering record, not legal advice: have a lawyer review it before 
 |---|---|---|
 | CERT-In Directions, 28 April 2022 (IT Act s.70B) | Report cyber security incidents to CERT-In within 6 hours | `docs/BREACH_RUNBOOK.md` |
 | CERT-In Directions, 28 April 2022 | Keep ICT system logs for 180 days, within India | **Open**: set the Cloud Logging bucket retention to 180 days in asia-south1 / asia-south2 |
+
+## Security and compliance review, 13 November 2026
+
+Fixed in code (migration `20261113000100_security.sql`): automatic payment approval trusts only exact bank senders
+set in /admin (none set: nothing auto-approved) and bank emails only with Gmail's DMARC pass; failed tries never turn
+free credits into paid ones; stored photos lose their EXIF (GPS) details; unsubscribe links have their own secret;
+Telegram connects only the chat that sends a one-time code; per-address limits on visit counting, mobile sign-in and
+unsubscribe; bank messages lose the payer's name when the account is deleted and unmatched ones are cleared after 90
+days; partner-photo and sample-model consent are recorded. Text: the consent screen names OpenAI (USA) and its 30-day
+abuse copy; Terms §3 has the full IT Rules 3(1)(b) list, the penalty warning, DPDP s.15 and children; breach wording
+covers providers; consumer commission / 1915 helpline; Privacy Policy adds the rights summary, nominee, response time,
+"someone added my photo", Supabase in Mumbai, Gmail and Telegram, and other-language requests.
+
+Built next (migration `20261114000100_compliance.sql`, 13 November 2026):
+- Receipts: numbered receipts (PP-<year>-000001) for every approved recharge, printable from Recharge; GSTIN in
+  Settings once registered (Consumer Protection Act 2019, s.2(47)(ix)).
+- /admin → Safety: complaints (24 h / 7 days / 2 hours), problem reports with refunds, find a picture by its `pp-` ID,
+  take down, block / unblock, 180-day evidence hold that stops the cleanup and account deletion, action log
+  (IT Rules 2021, rules 3(1)(c), 3(1)(g), 3(2)).
+- Deleted accounts' sign-in details kept 180 days (IT Rules 2021, rule 3(1)(h)); usage log kept 1 year
+  (DPDP Rules 2025, rule 8(3)); both purged automatically.
+- Itemised "how we use your personal data" notice with its own tick, recorded with its version (DPDP Rules 2025, rule 3).
+- Terms of Use in Tamil (IT Rules 2021, rule 3(1)(a)).
+- "Report a problem" on each picture, refund when the admin agrees (Terms §5).
+- Public /complaints page with the Grievance Officer's details and ticket numbers; Telegram alerts for new complaints.
+- Customer care email: pottupaar@inaivuit.com.
+Still open: a script-src CSP.
 
 ## Open items for the owner
 

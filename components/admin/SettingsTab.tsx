@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 
+import { SampleModelsCard, ShopsCard } from '@/components/admin/GrowthCards'
 import { SubTabs, useSubTab, type SubTab } from '@/components/admin/SubTabs'
 import type { Overview } from '@/components/admin/types'
 import { Button, Card, formatWhen, Notice, Spinner, useToast } from '@/components/ui'
@@ -113,6 +114,11 @@ function SettingsForm({ overview, onSaved, section }: { overview: Overview; onSa
     coupleCredits: String(settings.couple.credits),
     referralCredits: String(settings.referralCredits),
     referralMaxPerPerson: String(settings.referralMaxPerPerson),
+    starterPackInr: String(settings.starterPack?.amountInr ?? 0),
+    starterPackCredits: String(settings.starterPack?.credits ?? 0),
+    googleReviewUrl: settings.googleReviewUrl ?? '',
+    paymentSenders: overview.paymentSms.senders.join(', '),
+    gstin: settings.gstin ?? '',
   })
   const [busy, setBusy] = useState(false)
 
@@ -229,6 +235,42 @@ function SettingsForm({ overview, onSaved, section }: { overview: Overview; onSa
         </div>
       </Card>
 
+      <Card title="Receipts" className={show('payments')}>
+        <div className="space-y-3">
+          <p className="text-sm text-stone-600">
+            Every approved recharge gets a numbered receipt (PP-2026-000001) that the customer can open and print from
+            Recharge. It shows the firm&rsquo;s name and address. Add your GSTIN once you are registered for GST; until then the
+            receipt says the firm is not registered and no GST is charged.
+          </p>
+          {field('gstin', 'GSTIN (optional)', { placeholder: '33ABCDE1234F1Z5', maxLength: '15' })}
+        </div>
+      </Card>
+
+      <Card title="Trusted bank senders (automatic payment check)" className={show('payments')}>
+        <div className="space-y-3">
+          <p className="text-sm text-stone-600">
+            Only alerts from these senders can approve a recharge by themselves: your bank&rsquo;s SMS sender ID (6 letters,
+            e.g. <b>HDFCBK</b>) and its alert email address (e.g. <b>alerts@hdfcbank.net</b>), separated by commas. Empty: alerts
+            are ignored and you approve every recharge under Payments. Emails must also pass Gmail&rsquo;s check that they really
+            came from the bank (the Gmail script below does this).
+          </p>
+          {field('paymentSenders', 'Trusted senders', { placeholder: 'HDFCBK, alerts@hdfcbank.net' })}
+        </div>
+      </Card>
+
+      <Card title="Starter pack (first recharge)" className={show('prices')}>
+        <div className="space-y-3">
+          <p className="text-sm text-stone-600">
+            A small first recharge, so new customers try paying once: shown at the top of Recharge, and when free pictures run
+            out, until the customer&rsquo;s first recharge. It may be below the smallest recharge. Price 0 turns it off.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {field('starterPackInr', 'Price (₹)', { inputMode: 'numeric' })}
+            {field('starterPackCredits', 'Credits', { inputMode: 'numeric' })}
+          </div>
+        </div>
+      </Card>
+
       <Card title="Refer a friend" className={show('prices')}>
         <div className="space-y-3">
           <p className="text-sm text-stone-600">
@@ -240,6 +282,17 @@ function SettingsForm({ overview, onSaved, section }: { overview: Overview; onSa
             {field('referralCredits', 'Credits for each side', { inputMode: 'numeric' })}
             {field('referralMaxPerPerson', 'Most friends per person', { inputMode: 'numeric' })}
           </div>
+        </div>
+      </Card>
+
+      <Card title="Google reviews" className={show('growth')}>
+        <div className="space-y-3">
+          <p className="text-sm text-stone-600">
+            After a customer&rsquo;s 3rd picture, the app asks once: &ldquo;Enjoying PottuPaarkalaam? Rate us on Google&rdquo;. Paste the
+            review link from your Google Business Profile (Google Maps → your business → &ldquo;Ask for reviews&rdquo; → copy link).
+            Empty: not asked.
+          </p>
+          {field('googleReviewUrl', 'Google review link', { placeholder: 'https://g.page/r/…/review' })}
         </div>
       </Card>
 
@@ -338,8 +391,7 @@ function PaymentSmsCard({ status }: { status: Overview['paymentSms'] }) {
         </p>
         <Notice tone={state.tone}>{state.text}</Notice>
         <p className="text-stone-500">
-          Alerts accepted from: <b className="text-stone-700">{status.senders.length ? status.senders.join(', ') : 'any sender'}</b>
-          {' '}(set <code className={code}>_PAYMENT_SMS_SENDERS</code> in the Cloud Build trigger to limit it, e.g. <code className={code}>HDFCBK,HDFCBANK.NET</code>)
+          Alerts accepted from: <b className="text-stone-700">{status.senders.length ? status.senders.join(', ') : 'nobody yet: add your bank under “Trusted bank senders” above'}</b>
         </p>
 
         <details className="rounded-xl bg-stone-50 p-3">
@@ -384,11 +436,12 @@ function PaymentSmsCard({ status }: { status: Overview['paymentSms'] }) {
   )
 }
 
-type SettingsSection = 'payments' | 'prices' | 'signin' | 'email' | 'ai'
+type SettingsSection = 'payments' | 'prices' | 'growth' | 'signin' | 'email' | 'ai'
 
 const SETTINGS_TABS: ReadonlyArray<SubTab<SettingsSection>> = [
   { id: 'payments', label: 'Payments' },
   { id: 'prices', label: 'Prices & features' },
+  { id: 'growth', label: 'Models & shops' },
   { id: 'signin', label: 'Sign-in' },
   { id: 'email', label: 'Email' },
   { id: 'ai', label: 'AI costs' },
@@ -403,6 +456,7 @@ export default function SettingsTab({ overview, onSaved }: { overview: Overview 
       <SettingsForm key={JSON.stringify(overview.settings) + JSON.stringify(overview.aiRates) + JSON.stringify(overview.phoneLogin)} overview={overview} onSaved={onSaved} section={section} />
       {section === 'payments' && <PaymentSmsCard status={overview.paymentSms} />}
       {section === 'email' && <EmailCard status={overview.email} onChanged={onSaved} />}
+      {section === 'growth' && <><SampleModelsCard /><ShopsCard /></>}
     </div>
   )
 }
@@ -417,11 +471,13 @@ function TelegramAlerts({ status, tokenField, onChanged, hidden }: {
 }) {
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
+  // A one-time code the admin sends to the bot, so only their chat is connected.
+  const [code] = useState(() => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)))
 
   async function act(action: 'connect' | 'test' | 'disconnect') {
     setBusy(action)
     try {
-      await api('/api/admin/telegram', { method: 'POST', json: { action, adminUrl: `${window.location.origin}/admin` } })
+      await api('/api/admin/telegram', { method: 'POST', json: { action, code, adminUrl: `${window.location.origin}/admin` } })
       toast(action === 'connect' ? 'Connected: check Telegram for the confirmation.' : action === 'test' ? 'Test alert sent.' : 'Telegram alerts turned off.')
       onChanged()
     } catch (actionError) {
@@ -444,10 +500,10 @@ function TelegramAlerts({ status, tokenField, onChanged, hidden }: {
         <ol className="list-decimal space-y-2 pl-5">
           <li>In Telegram, open <b>@BotFather</b>, send <code>/newbot</code>, and give it a name (e.g. <i>PottuPaarkalaam Alerts</i>) and a
             username ending in <i>bot</i>. BotFather replies with a <b>token</b>: paste it below and press <b>Save settings</b>.</li>
-          <li>On the phone that should get the alerts, open the new bot in Telegram (BotFather sends its link) and press
-            <b> Start</b>. Any Telegram account can do this. For several people, make a Telegram group, add the bot, and send
-            a message in the group.</li>
-          <li>Press <b>Connect</b>: the app links the chat that messaged the bot last, and the bot replies &ldquo;Connected&rdquo;.</li>
+          <li>On the phone that should get the alerts, open the new bot in Telegram (BotFather sends its link), press
+            <b> Start</b>, and send it this code: <b className="font-mono text-base">{code}</b>. For several people, make a
+            Telegram group, add the bot, and send the code in the group.</li>
+          <li>Press <b>Connect</b>: the app links the chat that sent the code, and the bot replies &ldquo;Connected&rdquo;.</li>
         </ol>
         <div className="max-w-md">{tokenField}</div>
         <div className="flex flex-wrap gap-2">
