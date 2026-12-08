@@ -24,6 +24,7 @@ import { captureReferral } from '@/lib/client/referral'
 import { COMPANY } from '@/lib/legal'
 import type { Account, AppSettings, Me } from '@/lib/client/types'
 import { formatMobile, termsDue, TERMS_VERSION } from '@/lib/rules'
+import { forgetSignInBackup, restoreSignIn, saveSignInBackup } from '@/lib/client/staySignedIn'
 import { supabase } from '@/lib/supabase/browser'
 import { customerCode } from '@/lib/upi'
 
@@ -194,8 +195,20 @@ export default function PottuApp() {
 
   useEffect(() => {
     // Also fires once at start with the saved session (INITIAL_SESSION).
+    let restoring = false
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      // The browser lost its sign-in (iPhone Safari clears a site's storage
+      // after 7 days without a visit): get it back from the server's cookie
+      // before showing the signed-out screen.
+      if (event === 'INITIAL_SESSION' && !next && !restoring) {
+        restoring = true
+        void restoreSignIn().then(restored => {
+          if (!restored) setSession(null)
+        })
+        return
+      }
       setSession(next)
+      if (next) saveSignInBackup(next)
       // Back from Google: drop ?code=… from the address.
       if (event === 'SIGNED_IN' && window.location.search.includes('code=')) {
         window.history.replaceState(null, '', window.location.pathname)
@@ -249,6 +262,7 @@ export default function PottuApp() {
 
   const signOut = useCallback(async () => {
     setMenuOpen(false)
+    await forgetSignInBackup()
     await supabase.auth.signOut()
     setMe(null)
     setTab('tryon')
