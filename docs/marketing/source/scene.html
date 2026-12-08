@@ -1,0 +1,69 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: 'Noto Sans Tamil'; src: url('noto-sans-tamil.woff2') format('woff2'); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+body { font-family: 'Noto Sans Tamil', system-ui, sans-serif; background: #fff8f1; color: #1c1917; }
+.ad { position: relative; overflow: hidden; display: flex; flex-direction: column;
+  background: radial-gradient(circle at 100% 0%, rgba(245,158,11,.28), transparent 40%), radial-gradient(circle at 0% 100%, rgba(194,24,91,.14), transparent 45%), #fff8f1; }
+.brand { display: flex; align-items: center; gap: .5em; }
+.brand img { height: 1.9em }
+.brand b { font-weight: 900; letter-spacing: -.01em; background: linear-gradient(90deg,#b3124f,#e0337a 55%,#f59e0b); -webkit-background-clip: text; color: transparent; }
+.brand small { display: block; font-size: .5em; color: #78716c; font-weight: 600 }
+h1 { font-weight: 900; line-height: 1.15; letter-spacing: -.01em; color: #1c1917 }
+h1 em { font-style: normal; color: #c2185b }
+.sub { color: #44403c; line-height: 1.4 }
+.pair { display: flex; align-items: center; justify-content: center; }
+.card { position: relative; border-radius: 28px; overflow: hidden; box-shadow: 0 18px 40px rgba(127,15,60,.18); background: #fff; border: 6px solid #fff }
+.card img { display: block; width: 100%; height: 100%; object-fit: cover }
+.tag { position: absolute; left: 12px; top: 12px; background: rgba(255,255,255,.92); border-radius: 999px; padding: .25em .7em; font-weight: 800; color: #292524 }
+.tag.after { color: #a3134d }
+.arrow { font-weight: 900; color: #c2185b }
+.steps { display: flex; gap: .6em; flex-wrap: wrap; }
+.step { background: #fff; border-radius: 999px; padding: .35em .8em; font-weight: 800; color: #7f0f3c; box-shadow: 0 2px 0 rgba(127,15,60,.08); border: 2px solid #f8c6da }
+.cta { display: flex; align-items: center; gap: .8em; }
+.button { background: linear-gradient(135deg,#a3134d,#c2185b 55%,#d02068); color: #fff; font-weight: 900; border-radius: 999px; padding: .55em 1.1em; box-shadow: 0 10px 24px rgba(163,19,77,.3) }
+.free { background: #ecfdf5; color: #065f46; font-weight: 800; border-radius: 16px; padding: .35em .8em; border: 2px solid #a7f3d0 }
+.qr { background: #fff; border-radius: 18px; padding: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.08); text-align: center; font-weight: 700; color: #57534e }
+.qr img { display: block }
+.foot { color: #78716c; line-height: 1.35 }
+</style></head><body><div id="root"></div>
+<style>
+.scene { width:1080px; height:1920px; position:relative; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:48px; padding:120px 80px; text-align:center;
+  background: radial-gradient(circle at 100% 0%, rgba(245,158,11,.3), transparent 40%), radial-gradient(circle at 0% 100%, rgba(194,24,91,.16), transparent 45%), #fff8f1; }
+.big { font-weight:900; line-height:1.15; }
+.num { width:120px; height:120px; border-radius:999px; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:900; font-size:64px;
+  background: linear-gradient(135deg,#a3134d,#c2185b 55%,#d02068); box-shadow: 0 12px 30px rgba(163,19,77,.35) }
+.phone { width:520px; height:760px; border-radius:64px; background:#1c1917; padding:22px; box-shadow:0 30px 60px rgba(0,0,0,.25) }
+.screen { width:100%; height:100%; border-radius:46px; background:#fff8f1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:28px; }
+.face { font-size:220px; line-height:1 }
+</style>
+<script>
+const T = {
+  en: {
+    hook: 'Will this saree<br><em>suit me?</em>', hookSub: 'Don’t guess. See it.',
+    s1: 'Photograph the saree or fabric', s2: 'Add your selfie', s2b: 'Any clear photo works',
+    s3: 'See yourself wearing it ✨', s3b: 'In about a minute',
+    end: 'Try it free', free: '🎁 Free pictures every month*', url: 'pp.inaivuit.com',
+    foot: '*With a verified mobile number. AI-made previews; real clothes may look different.',
+  },
+  ta: {
+    hook: 'இந்தப் புடவை<br><em>எனக்குப் பொருந்துமா?</em>', hookSub: 'யோசிக்க வேண்டாம். பாருங்கள்.',
+    s1: 'புடவையையோ துணியையோ படம் எடுங்கள்', s2: 'உங்கள் செல்ஃபியைச் சேருங்கள்', s2b: 'தெளிவான எந்தப் புகைப்படமும் போதும்',
+    s3: 'நீங்கள் அணிந்திருப்பதைப் பாருங்கள் ✨', s3b: 'சுமார் ஒரு நிமிடத்தில்',
+    end: 'இலவசமாகப் பாருங்கள்', free: '🎁 மாதந்தோறும் இலவசப் படங்கள்*', url: 'pp.inaivuit.com',
+    foot: '*சரிபார்த்த மொபைல் எண்ணுடன். AI உருவாக்கிய முன்னோட்டம்; உண்மையான உடை வேறுபட்டுத் தோன்றலாம்.',
+  },
+}
+const q = new URLSearchParams(location.search)
+const lang = q.get('lang') || 'en', n = Number(q.get('scene') || 1), t = T[lang], ta = lang === 'ta'
+const brand = `<div class="brand" style="font-size:48px"><img src="logo.svg"><div style="text-align:left"><b>PottuPaarkalaam</b><small>போட்டுப்பார்க்கலாம்</small></div></div>`
+const card = (src, w, h, tag, after) => `<div class="card" style="width:${w}px;height:${h}px"><img src="${src}">${tag ? `<span class="tag ${after ? 'after' : ''}" style="font-size:30px">${tag}</span>` : ''}</div>`
+const scenes = {
+  1: `<div class="scene">${card('before.jpg', 720, 900)}<h1 class="big" style="font-size:${ta ? 84 : 104}px">${t.hook}</h1><p class="sub" style="font-size:${ta ? 46 : 54}px;font-weight:700">${t.hookSub}</p></div>`,
+  2: `<div class="scene"><div class="num">1</div><h1 class="big" style="font-size:${ta ? 70 : 84}px">${t.s1}</h1>${card('before.jpg', 640, 800, '📷')}</div>`,
+  3: `<div class="scene"><div class="num">2</div><h1 class="big" style="font-size:${ta ? 70 : 84}px">${t.s2}</h1><div class="phone"><div class="screen"><div class="face">🤳</div><p class="sub" style="font-size:38px;font-weight:700;padding:0 30px">${t.s2b}</p></div></div></div>`,
+  4: `<div class="scene"><div class="num">3</div><h1 class="big" style="font-size:${ta ? 70 : 84}px">${t.s3}</h1>${card('after.jpg', 720, 900)}<p class="sub" style="font-size:44px;font-weight:700">${t.s3b}</p></div>`,
+  5: `<div class="scene" style="gap:56px">${brand}<h1 class="big" style="font-size:${ta ? 86 : 110}px"><em>${t.end}</em></h1><span class="free" style="font-size:${ta ? 40 : 46}px">${t.free}</span><span class="button" style="font-size:64px">${t.url}</span><div class="qr" style="font-size:30px"><img src="qr.png" style="width:300px;height:300px"></div><p class="foot" style="font-size:${ta ? 28 : 30}px">${t.foot}</p></div>`,
+}
+document.getElementById('root').innerHTML = scenes[n]
+</script></body></html>

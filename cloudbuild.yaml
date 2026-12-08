@@ -37,10 +37,12 @@ steps:
       - --memory=1Gi
       - --cpu=1
       - --cpu-throttling
-      # One warm instance, so the first visit after a quiet spell is not a
-      # cold start (as UduthiPaar). Pictures are made by Cloud Tasks calls, so
-      # CPU is paid only while a request is running.
-      - --min-instances=1
+      # Scale to zero when idle, so no server is billed while nobody uses the
+      # app (one always-warm instance cost about ₹800 a month). The first visit
+      # after a quiet spell waits a few seconds for a cold start; startup CPU
+      # boost shortens it. With many paying customers, 1 here keeps it warm.
+      # Set explicitly: a deploy without it keeps whatever the service has.
+      - --min-instances=0
       - --cpu-boost
       - --max-instances=5
       - --concurrency=20
@@ -61,5 +63,5 @@ substitutions:
   _SUPABASE_ANON_KEY: required-on-trigger
   # The service's own https://pottupaarkalaam-….run.app address, known after the first deploy.
   _WORKER_URL: ''
-  # Bank SMS sender IDs allowed to confirm payments, e.g. HDFCBK,ICICIT (empty: any).
+  # Fallback list of trusted bank senders (exact IDs, e.g. HDFCBK); normally set in /admin Settings. Empty: none.
   _PAYMENT_SMS_SENDERS: ''
