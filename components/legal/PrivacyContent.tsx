@@ -27,6 +27,11 @@ export function PrivacyContent() {
           <li><b>Usage:</b> your credits, try-ons and recharges, and basic technical logs (time, errors).</li>
           <li><b>Email choices:</b> whether you want the monthly email and offers and news by email, and when you
             changed that.</li>
+          <li><b>Family:</b> if you join or make a family, which accounts are in it and the credits sent. The account holder
+            sees the members&rsquo; names and email or mobile number; members see the holder&rsquo;s name.</li>
+          <li><b>Gallery:</b> only if you tick to share a picture in our gallery: a copy of that picture (which shows your
+            face) is kept and, once approved, shown on our website and in our ads, without your name, until you remove it
+            (on the picture, or by deleting your account). The &ldquo;Send to tailor&rdquo; sheet is made on your phone.</li>
           <li><b>Invites:</b> your invite code, and if you joined with a friend&rsquo;s invite link, which account invited
             you and whether the invite credits were given. If you came from a shop&rsquo;s PottuPaarkalaam poster, which shop
             (so we know which shops bring customers; the shop does not see who you are).</li>
@@ -65,7 +70,8 @@ export function PrivacyContent() {
       <section>
         <h2>How long we keep it</h2>
         <ul>
-          <li><b>Photos and pictures:</b> deleted from our servers 3 days after you add them. You can delete all of them at
+          <li><b>Photos and pictures:</b> deleted from our servers 3 days after you add them (30 days for tries made while
+            you have a Plus plan or pack). You can delete all of them at
             once with &ldquo;Delete all my photos now&rdquo; in My pictures. Our AI provider (OpenAI) may keep a copy of the
             photos it receives for up to 30 days, only to check for misuse, and then deletes it.</li>
           <li><b>Pictures you save or share:</b> a picture you download or share is a copy outside our systems. We cannot
