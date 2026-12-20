@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
+import PlanCards, { formatDay, plusActiveUntil } from '@/components/PlanCards'
 import Receipt, { type ReceiptCustomer } from '@/components/Receipt'
 import UpiQr from '@/components/UpiQr'
 import { Button, Card, formatInr, formatWhen, Notice, useToast } from '@/components/ui'
 import { api, errorMessage } from '@/lib/client/api'
 import type { Account, AppSettings, RechargeView } from '@/lib/client/types'
-import { normalizeUtr, quoteRecharge, rechargeChoices, type Pricing } from '@/lib/rules'
+import { normalizeUtr, quoteRecharge, rechargeChoices, type Pricing, type RechargeQuote } from '@/lib/rules'
 import { COMPANY } from '@/lib/legal'
 import { useLanguage, useT, type Translate } from '@/lib/client/language'
 import { phoneKind, upiAppLinks, upiLink } from '@/lib/upi'
@@ -35,7 +36,8 @@ const STEPS: Array<{ id: Exclude<Step, 'done'>; label: string; labelTa: string }
 // Where the customer is in the wizard, kept for this visit: phones sometimes
 // reload the page while the customer is in their UPI app.
 const WIZARD_KEY = 'pp-recharge-wizard'
-type Saved = { step: Step; amount: number; custom: string }
+// plan: the code of a chosen Plus plan or occasion pack.
+type Saved = { step: Step; amount: number; custom: string; plan?: string | null }
 
 function readSaved(): Saved | null {
   try {
@@ -108,6 +110,7 @@ export default function Recharge({ active, account, settings, userCode, customer
   const [step, setStep] = useState<Step>(saved?.step ?? 'amount')
   const [amount, setAmount] = useState<number>(saved?.amount ?? (account.starterAvailable && settings.starterPack ? settings.starterPack.amountInr : choices[2] ?? choices[0] ?? pricing.minRechargeInr))
   const [custom, setCustom] = useState(saved?.custom ?? '')
+  const [planCode, setPlanCode] = useState<string | null>(saved?.plan ?? null)
   const [utr, setUtr] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -123,8 +126,14 @@ export default function Recharge({ active, account, settings, userCode, customer
   const top = useRef<HTMLDivElement>(null)
   const wentToPay = useRef(false)
 
+  // A plan still on sale, while its price is the amount being paid.
+  const plan = (!custom && settings.plans.find(item => item.code === planCode && item.priceInr === amount)) || null
+  const planName = plan ? (ta ? plan.nameTa || plan.name : plan.name) : ''
+  const plusUntil = plusActiveUntil(account.plusUntil)
   const chosen = custom ? Number(custom) : amount
-  const quote = quoteRecharge(chosen, pricing, starter)
+  const quote: RechargeQuote = plan
+    ? { ok: true, credits: plan.credits, rateInr: Math.ceil(plan.priceInr / Math.max(plan.credits, 1)) }
+    : quoteRecharge(chosen, pricing, starter)
   const payee = settings.payeeName ?? 'inaivu IT'
   const link = settings.upiId && quote.ok
     ? upiLink({ upiId: settings.upiId, payeeName: settings.payeeName, amountInr: chosen, note: `PottuPaarkalaam ${userCode}`, qrText: settings.upiQrText })
@@ -133,9 +142,16 @@ export default function Recharge({ active, account, settings, userCode, customer
   const go = useCallback((next: Step) => {
     setStep(next)
     setError('')
-    writeSaved(next === 'done' ? null : { step: next, amount, custom })
+    writeSaved(next === 'done' ? null : { step: next, amount, custom, plan: planCode })
     top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [amount, custom])
+  }, [amount, custom, planCode])
+
+  // A normal amount (tile, starter pack or typed) is not a plan.
+  function chooseAmount(value: number) {
+    setAmount(value)
+    setCustom('')
+    setPlanCode(null)
+  }
 
   // Back from the UPI app: on to "Enter the UPI reference".
   useEffect(() => {
@@ -209,11 +225,12 @@ export default function Recharge({ active, account, settings, userCode, customer
     setError('')
     try {
       const created = await api<{ recharge: RechargeView; account: Account }>('/api/recharges', {
-        method: 'POST', json: { amountInr: chosen, utr: reference },
+        method: 'POST', json: plan ? { amountInr: chosen, utr: reference, planCode: plan.code } : { amountInr: chosen, utr: reference },
       })
       onAccount(created.account)
       setUtr('')
       setQrSaved(false)
+      setPlanCode(null)
       setResult(created.recharge)
       go('done')
       await load()
@@ -230,6 +247,11 @@ export default function Recharge({ active, account, settings, userCode, customer
   }
 
   const amountText = formatInr(chosen)
+  const payingFor = plan && (
+    <p className="rounded-2xl bg-marigold-50 px-3 py-2 text-sm text-marigold-900 ring-1 ring-marigold-200">
+      ⭐ {t('Paying for:', 'இதற்காகச் செலுத்துகிறீர்கள்:')} <b>{planName}</b> · {t(`${plan.credits} pictures`, `${plan.credits} படங்கள்`)}
+    </p>
+  )
 
   return (
     <div className="space-y-4">
@@ -244,6 +266,12 @@ export default function Recharge({ active, account, settings, userCode, customer
         </div>
       </div>
 
+      {plusUntil && (
+        <p className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-extrabold text-white shadow-sm">
+          ⭐ {t(`Plus is active until ${formatDay(plusUntil, false)}`, `Plus ${formatDay(plusUntil, true)} வரை செல்லும்`)}
+        </p>
+      )}
+
       {!settings.upiId ? (
         <Notice tone="warning">{t('Recharge is opening soon. Please check again later.', 'ரீசார்ஜ் விரைவில் தொடங்கும். பிறகு மீண்டும் பாருங்கள்.')}</Notice>
       ) : (
@@ -253,14 +281,28 @@ export default function Recharge({ active, account, settings, userCode, customer
 
             {step === 'amount' && (
               <>
+                {settings.plans.length > 0 && (
+                  <PlanCards plans={settings.plans} selectedCode={plan?.code ?? null} plusActive={Boolean(plusUntil)}
+                    onChoose={chosenPlan => { setAmount(chosenPlan.priceInr); setCustom(''); setPlanCode(chosenPlan.code) }} />
+                )}
                 <Guide
                   now={<>{t('Choose how much to add. Bigger recharges cost less per credit.', 'எவ்வளவு சேர்க்க வேண்டும் என்று தேர்ந்தெடுங்கள். பெரிய ரீசார்ஜில் ஒரு கிரெடிட்டின் விலை குறைவு.')}</>}
                   next={<>{t('you pay that amount with any UPI app (PhonePe, Paytm, Google Pay, BHIM).', 'அந்தத் தொகையை ஏதேனும் ஒரு UPI செயலியில் (PhonePe, Paytm, Google Pay, BHIM) செலுத்துங்கள்.')}</>}
                 />
+                <div className="space-y-2">
+                  <p className="rounded-2xl bg-marigold-50 px-3 py-2 text-sm font-extrabold text-marigold-900 ring-1 ring-marigold-200">
+                    ☕ {t(`${formatInr(pricing.standardRateInr)} a picture: less than a cup of tea, and cheaper than one wrong stitching.`, `ஒரு படம் ${formatInr(pricing.standardRateInr)} தான்: ஒரு டீயை விடக் குறைவு, ஒரு தவறான தையலை விட மிக மலிவு.`)}
+                  </p>
+                  <ul className="grid grid-cols-3 gap-1.5 text-center text-[11px] font-bold leading-tight text-stone-700">
+                    <li className="rounded-xl bg-stone-50 px-1 py-2"><span className="block text-base" aria-hidden="true">👀</span>{t('See it before you buy', 'வாங்கும் முன் பாருங்கள்')}</li>
+                    <li className="rounded-xl bg-stone-50 px-1 py-2"><span className="block text-base" aria-hidden="true">👚</span>{t('Try blouse designs', 'ரவிக்கை வடிவமைப்புகளைப் பாருங்கள்')}</li>
+                    <li className="rounded-xl bg-stone-50 px-1 py-2"><span className="block text-base" aria-hidden="true">💬</span>{t('Share with family on WhatsApp', 'WhatsApp-இல் குடும்பத்துடன் பகிருங்கள்')}</li>
+                  </ul>
+                </div>
                 {starter && (
-                  <button type="button" aria-pressed={!custom && amount === starter.amountInr}
-                    onClick={() => { setAmount(starter.amountInr); setCustom('') }}
-                    className={`flex w-full items-center justify-between gap-3 rounded-2xl border-2 p-3 text-left ${!custom && amount === starter.amountInr ? 'border-emerald-500 bg-emerald-50' : 'border-emerald-200 bg-white'}`}>
+                  <button type="button" aria-pressed={!plan && !custom && amount === starter.amountInr}
+                    onClick={() => chooseAmount(starter.amountInr)}
+                    className={`flex w-full items-center justify-between gap-3 rounded-2xl border-2 p-3 text-left ${!plan && !custom && amount === starter.amountInr ? 'border-emerald-500 bg-emerald-50' : 'border-emerald-200 bg-white'}`}>
                     <span>
                       <span className="block text-xs font-extrabold uppercase tracking-wide text-emerald-700">{t('🎉 Starter pack · first recharge only', '🎉 தொடக்கத் தொகுப்பு · முதல் ரீசார்ஜுக்கு மட்டும்')}</span>
                       <span className="block text-sm text-stone-600">{t(`${starter.credits} credits to try more clothes`, `மேலும் உடைகளை அணிந்து பார்க்க ${starter.credits} கிரெடிட்கள்`)}</span>
@@ -271,10 +313,10 @@ export default function Recharge({ active, account, settings, userCode, customer
                 <div className="grid grid-cols-3 gap-2">
                   {choices.map(choice => {
                     const credits = quoteRecharge(choice, pricing)
-                    const selected = !custom && choice === amount
+                    const selected = !plan && !custom && choice === amount
                     return (
                       <button key={choice} type="button" aria-pressed={selected}
-                        onClick={() => { setAmount(choice); setCustom('') }}
+                        onClick={() => chooseAmount(choice)}
                         className={`rounded-2xl border-2 p-2 text-center ${selected ? 'border-brand-500 bg-brand-50' : 'border-stone-200 bg-white'}`}>
                         <span className="block text-lg font-black">{formatInr(choice)}</span>
                         <span className="block whitespace-nowrap text-xs text-stone-500">{credits.ok ? t(`${credits.credits} credits`, `${credits.credits} கிரெடிட்`) : ''}</span>
@@ -288,10 +330,11 @@ export default function Recharge({ active, account, settings, userCode, customer
                 <div>
                   <label className="block text-sm font-bold text-stone-700" htmlFor="custom-amount">{t('Or type another amount (₹)', 'அல்லது வேறு தொகையை உள்ளிடுங்கள் (₹)')}</label>
                   <input id="custom-amount" inputMode="numeric" value={custom} placeholder={t(`Minimum ${formatInr(pricing.minRechargeInr)}`, `குறைந்தது ${formatInr(pricing.minRechargeInr)}`)}
-                    onChange={event => setCustom(event.target.value.replace(/\D/g, '').slice(0, 7))}
+                    onChange={event => { setCustom(event.target.value.replace(/\D/g, '').slice(0, 7)); setPlanCode(null) }}
                     className="mt-1 min-h-12 w-full rounded-2xl border border-stone-300 px-4 text-base outline-none focus:border-brand-500" />
                   <p className={`mt-2 text-sm font-semibold ${quote.ok ? 'text-brand-800' : 'text-red-700'}`}>
-                    {quote.ok ? t(`${amountText} → ${quote.credits} credits (${formatInr(quote.rateInr)} each)`, `${amountText} → ${quote.credits} கிரெடிட்கள் (ஒன்றுக்கு ${formatInr(quote.rateInr)})`) : quote.message}
+                    {plan && quote.ok ? t(`${planName}: ${amountText} → ${quote.credits} pictures`, `${planName}: ${amountText} → ${quote.credits} படங்கள்`)
+                      : quote.ok ? t(`${amountText} → ${quote.credits} credits (${formatInr(quote.rateInr)} each)`, `${amountText} → ${quote.credits} கிரெடிட்கள் (ஒன்றுக்கு ${formatInr(quote.rateInr)})`) : quote.message}
                   </p>
                 </div>
                 <details className="rounded-2xl bg-stone-50 p-3 text-sm text-stone-600">
@@ -313,6 +356,7 @@ export default function Recharge({ active, account, settings, userCode, customer
 
             {step === 'pay' && link && (
               <>
+                {payingFor}
                 <Guide
                   now={ta
                     ? <>எந்த UPI செயலியிலும் <b>{payee}</b>-க்குச் சரியாக <b>{amountText}</b> செலுத்துங்கள். வேறு தொகை செலுத்தினால் உங்கள் ரீசார்ஜுடன் பொருத்த முடியாது.</>
@@ -377,6 +421,7 @@ export default function Recharge({ active, account, settings, userCode, customer
 
             {step === 'reference' && (
               <form onSubmit={submit} className="space-y-4">
+                {payingFor}
                 <Guide
                   now={ta
                     ? <>உங்கள் UPI செயலியில், இப்போது செலுத்திய <b>{amountText}</b> பணத்தைத் திறந்து அதன் <b>12 இலக்க UPI குறிப்பு எண்ணை</b> நகலெடுங்கள். பிறகு <b>ஒட்டு</b> என்பதைத் தட்டுங்கள்.</>

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 
 import { after } from 'next/server'
 
-import { buildCouplePrompt, buildPairPrompt, buildSinglePrompt, isBackground, withBackground } from '@/lib/prompts'
+import { buildCouplePrompt, buildPairPrompt, buildSinglePrompt, isBackground, isBlouseDesign, withBackground, withBlouseDesign } from '@/lib/prompts'
 import {
   coupleGarmentAllowed,
   MAX_GARMENTS,
@@ -12,6 +12,7 @@ import {
   paidCreditsNeeded,
   PHOTO_BUCKET,
   planLooks,
+  PLUS_RETENTION_DAYS,
   RETENTION_DAYS,
   SOURCE_LABELS,
   TERMS_VERSION,
@@ -26,6 +27,7 @@ import { getAccount, loadSettings } from '@/lib/server/account'
 import { sendMonthlyEmails } from '@/lib/server/email'
 import { notifyTryReady } from '@/lib/server/push'
 import { logEvent } from '@/lib/server/audit'
+import { galleryStatusFor } from '@/lib/server/pictureExtras'
 import type { SignedInUser } from '@/lib/server/auth'
 import { cloudTasksConfig, enqueueLook } from '@/lib/server/cloudTasks'
 import { ApiError, dbError, UUID } from '@/lib/server/http'
@@ -81,6 +83,8 @@ export type LookView = {
   problemStatus: LookRow['problem_status']
   // The admin's answer to a report.
   problemReply: string | null
+  // Offered for the public gallery: 'PENDING' or 'APPROVED' (null: not shared).
+  galleryStatus: string | null
 }
 
 const storage = () => supabaseAdmin.storage.from(PHOTO_BUCKET)
@@ -127,6 +131,8 @@ export async function createTryOns(user: SignedInUser, form: FormData) {
   // An occasion background, or none (the photo's own).
   const background = form.get('background')
   if (background !== null && background !== '' && !isBackground(background)) throw new ApiError(400, 'INVALID_INPUT', 'Unknown background.')
+  const blouseDesign = form.get('blouseDesign')
+  if (blouseDesign !== null && blouseDesign !== '' && !isBlouseDesign(blouseDesign)) throw new ApiError(400, 'INVALID_INPUT', 'Unknown blouse design.')
   if (!Array.isArray(garments) || !Array.isArray(pairs) || !pairs.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isInteger))) {
     throw new ApiError(400, 'INVALID_INPUT', 'Invalid clothes list.')
   }
@@ -163,7 +169,9 @@ export async function createTryOns(user: SignedInUser, form: FormData) {
       uploaded.push(garmentPaths[index])
     }
 
-    const expiresAt = new Date(Date.now() + RETENTION_DAYS * 86_400_000).toISOString()
+    // Plus members' photos and pictures are kept 30 days.
+    const plus = Boolean(account.plusUntil && Date.parse(account.plusUntil) > Date.now())
+    const expiresAt = new Date(Date.now() + (plus ? PLUS_RETENTION_DAYS : RETENTION_DAYS) * 86_400_000).toISOString()
     const { data, error } = await supabaseAdmin.rpc('create_looks', {
       p_user_id: user.id,
       p_batch_id: batchId,
@@ -180,9 +188,15 @@ export async function createTryOns(user: SignedInUser, form: FormData) {
     if (result.error === 'EXTRA_PHOTOS_NOT_ALLOWED') throw extraPhotosError()
     if (result.error === 'INSUFFICIENT_CREDITS') throw creditsError(result.needed ?? plan.credits, result.available ?? 0, plan.extraCredits)
     if (!result.looks?.length) throw new Error('No looks were created.')
-    if (isBackground(background)) {
-      const { error: backgroundError } = await supabaseAdmin.from('try_on_batches').update({ background }).eq('id', batchId)
-      if (backgroundError) console.error(JSON.stringify({ event: 'tryon.background_failed', message: backgroundError.message }))
+    if (isBackground(background) || isBlouseDesign(blouseDesign)) {
+      const { error: choiceError } = await supabaseAdmin.from('try_on_batches')
+        .update({ background: isBackground(background) ? background : null, blouse_design: isBlouseDesign(blouseDesign) ? blouseDesign : null }).eq('id', batchId)
+      if (choiceError) console.error(JSON.stringify({ event: 'tryon.choices_failed', message: choiceError.message }))
+    }
+    // Plus: HD pictures.
+    if (plus) {
+      const { error: hdError } = await supabaseAdmin.from('looks').update({ hd: true }).eq('batch_id', batchId)
+      if (hdError) console.error(JSON.stringify({ event: 'tryon.hd_failed', message: hdError.message }))
     }
 
     await dispatchLooks(result.looks.map(look => look.id))
@@ -338,10 +352,10 @@ async function failLook(id: string, message: string) {
 
 async function makeLook(id: string) {
   const { data: look, error } = await supabaseAdmin.from('looks')
-    .select('id, user_id, batch_id, kind, garments, status').eq('id', id).single()
+    .select('id, user_id, batch_id, kind, garments, status, hd').eq('id', id).single()
   if (error || !look) throw dbError(error, 'Unable to load the look')
   const { data: batch, error: batchError } = await supabaseAdmin.from('try_on_batches')
-    .select('photo_path, partner_photo_path, garment_paths, purged_at, background').eq('id', look.batch_id).single()
+    .select('photo_path, partner_photo_path, garment_paths, purged_at, background, blouse_design').eq('id', look.batch_id).single()
   if (batchError || !batch) throw dbError(batchError, 'Unable to load the photos')
   if (batch.purged_at || !batch.photo_path || (look.kind === 'COUPLE' && !batch.partner_photo_path)) {
     await failLook(id, 'The photos were deleted before the picture was made. Your credits are back.')
@@ -367,7 +381,8 @@ async function makeLook(id: string) {
     }
 
     prompt = withBackground(prompt, batch.background as string | null)
-    const result = await generateTryOnImage({ images, prompt })
+    prompt = withBlouseDesign(prompt, batch.blouse_design as string | null, garments.map(garment => garment.category))
+    const result = await generateTryOnImage({ images, prompt, hd: Boolean(look.hd) })
     const output = await encodeForStorage(result.base64, id)
     const imagePath = `${look.user_id}/${look.batch_id}/look-${id}.${output.extension}`
     await upload(imagePath, output.bytes, output.contentType)
@@ -417,7 +432,8 @@ export async function recoverStaleLooks(userId?: string) {
 // Read
 // ---------------------------------------------------------------------------
 
-async function toViews(rows: LookRow[]): Promise<LookView[]> {
+async function toViews(rows: LookRow[], userId?: string): Promise<LookView[]> {
+  const gallery = userId ? await galleryStatusFor(userId, rows.map(row => row.id)).catch(() => new Map<string, string>()) : new Map<string, string>()
   const batchIds = [...new Set(rows.map(row => row.batch_id))]
   const { data: batches, error } = batchIds.length
     ? await supabaseAdmin.from('try_on_batches').select('id, expires_at').in('id', batchIds)
@@ -445,6 +461,7 @@ async function toViews(rows: LookRow[]): Promise<LookView[]> {
     canReport: row.status === 'COMPLETED' && !row.refunded_at && !row.problem_status && Date.parse(row.created_at) > Date.now() - RETENTION_DAYS * 86_400_000,
     problemStatus: row.problem_status ?? null,
     problemReply: row.problem_reply ?? null,
+    galleryStatus: gallery.get(row.id) ?? null,
   }))
 }
 
@@ -455,18 +472,19 @@ export async function looksById(userId: string, ids: string[]) {
   const { data, error } = await supabaseAdmin.from('looks').select(LOOK_COLUMNS)
     .eq('user_id', userId).in('id', wanted).is('removed_at', null).order('created_at', { ascending: true })
   if (error) throw dbError(error, 'Unable to load the pictures')
-  return toViews((data ?? []) as LookRow[])
+  return toViews((data ?? []) as LookRow[], userId)
 }
 
 // The last 3 days, newest first. Pictures whose photos were deleted are left out.
 export async function history(userId: string) {
   await recoverStaleLooks(userId)
-  const since = new Date(Date.now() - RETENTION_DAYS * 86_400_000).toISOString()
-  const { data, error } = await supabaseAdmin.from('looks').select(`${LOOK_COLUMNS}, try_on_batches!inner(purged_at)`)
-    .eq('user_id', userId).gte('created_at', since).is('try_on_batches.purged_at', null).is('removed_at', null)
+  // Everything not yet deleted: 3 days, or 30 for Plus members' tries.
+  const now = new Date().toISOString()
+  const { data, error } = await supabaseAdmin.from('looks').select(`${LOOK_COLUMNS}, try_on_batches!inner(purged_at, expires_at)`)
+    .eq('user_id', userId).gt('try_on_batches.expires_at', now).is('try_on_batches.purged_at', null).is('removed_at', null)
     .order('created_at', { ascending: false }).limit(60)
   if (error) throw dbError(error, 'Unable to load your pictures')
-  return toViews((data ?? []) as unknown as LookRow[])
+  return toViews((data ?? []) as unknown as LookRow[], userId)
 }
 
 export async function lookAsJpeg(userId: string, id: string) {

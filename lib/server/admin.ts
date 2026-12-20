@@ -230,6 +230,11 @@ export async function updateSettings(adminId: string, body: unknown) {
   row.extra_photo_credits = whole(input.extraPhotoCredits ?? 1, 'Extra credits for the 4th and 5th photo', 1, 10)
   if (input.referralCredits !== undefined) row.referral_credits = whole(input.referralCredits, 'Invite credits', 0, 20)
   if (input.referralMaxPerPerson !== undefined) row.referral_max_per_person = whole(input.referralMaxPerPerson, 'Friends per person', 0, 100)
+  if (input.googleRating !== undefined) {
+    const rating = input.googleRating === '' || input.googleRating === null ? null : decimal(input.googleRating, 'Google rating', 1, 5)
+    row.google_rating = rating === null ? null : Math.round(rating * 10) / 10
+    row.google_rating_count = rating === null ? null : whole(input.googleRatingCount, 'Number of Google reviews', 1, 1_000_000)
+  }
   if (input.gstin !== undefined) {
     const gstin = (typeof input.gstin === 'string' ? input.gstin : '').trim().toUpperCase()
     if (gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/.test(gstin)) throw new ApiError(400, 'INVALID_INPUT', 'That is not a GSTIN (15 characters, like 33ABCDE1234F1Z5).')

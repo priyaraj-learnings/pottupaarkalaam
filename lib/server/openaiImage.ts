@@ -80,7 +80,9 @@ function openai() {
   return client
 }
 
-export async function generateTryOnImage(input: { images: Buffer[]; prompt: string }): Promise<GeneratedImage> {
+// hd: a Plus member's picture, made at 'medium' quality (the default is the
+// cheaper OPENAI_IMAGE_QUALITY, usually 'low').
+export async function generateTryOnImage(input: { images: Buffer[]; prompt: string; hd?: boolean }): Promise<GeneratedImage> {
   const startedAt = Date.now()
   const files = await Promise.all(input.images.map((bytes, index) =>
     toFile(bytes, index === 0 ? 'customer.jpg' : `garment-${index}.jpg`, { type: 'image/jpeg' })))
@@ -90,7 +92,7 @@ export async function generateTryOnImage(input: { images: Buffer[]; prompt: stri
       image: files,
       prompt: input.prompt,
       size: '1024x1536',
-      quality: quality(),
+      quality: input.hd && quality() === 'low' ? 'medium' : quality(),
       output_format: 'webp',
     })
     const output = response.data?.[0]?.b64_json
