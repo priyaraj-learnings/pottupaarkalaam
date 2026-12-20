@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useState } from 'react'
 
+import CustomerGallery from '@/components/CustomerGallery'
 import { LanguageToggle } from '@/components/LanguageSwitch'
 import { LogoMark, Wordmark } from '@/components/Logo'
 import { SignInOptions, useSignInOptions } from '@/components/SignIn'
@@ -75,6 +76,8 @@ export default function GuestApp({ notice, invited = false }: { notice?: string;
               {free ? t(`${free} free pictures a month with your mobile number`, `மொபைல் எண்ணுடன் மாதம் ${free} இலவசப் படங்கள்`) : t('Free pictures every month with your mobile number', 'மொபைல் எண்ணுடன் மாதந்தோறும் இலவசப் படங்கள்')} · {t('start now, sign in when you try on', 'இப்போதே தொடங்குங்கள், அணிந்து பார்க்கும்போது உள்நுழையுங்கள்')}
             </p>
           </section>
+
+          <CustomerGallery />
 
           <TryOn
             account={null}

@@ -14,12 +14,14 @@ import { LogoMark, Wordmark } from '@/components/Logo'
 import MobileAsk, { MobileForm, savePhone, shouldAskForMobile, VerifyMobile, VerifyMobileForm } from '@/components/MobileNumber'
 import Recharge from '@/components/Recharge'
 import GuestApp from '@/components/GuestApp'
+import FamilyCard from '@/components/FamilyCard'
 import { EmailChoices, InviteCard, useReferralClaim } from '@/components/Growth'
+import { formatDay, plusActiveUntil } from '@/components/PlanCards'
 import TermsConsent from '@/components/TermsConsent'
 import TryOn from '@/components/TryOn'
 import { Button, Notice, Sheet, Spinner, ToastProvider, useToast } from '@/components/ui'
 import { api, errorMessage } from '@/lib/client/api'
-import { useT } from '@/lib/client/language'
+import { useLanguage, useT } from '@/lib/client/language'
 import { captureReferral } from '@/lib/client/referral'
 import { COMPANY } from '@/lib/legal'
 import type { Account, AppSettings, Me } from '@/lib/client/types'
@@ -149,6 +151,35 @@ function Splash() {
       <Wordmark large />
       <Spinner className="mt-2 h-6 w-6 text-brand-600" />
     </main>
+  )
+}
+
+// PottuPaarkalaam Plus in the account menu: what it gives and until when, or
+// an offer to get it.
+function PlusCard({ until, hasPlans, onRecharge }: { until: Date | null; hasPlans: boolean; onRecharge: () => void }) {
+  const t = useT()
+  const ta = useLanguage() === 'ta'
+  if (until) {
+    return (
+      <div className="space-y-2 rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
+        <p className="text-sm font-extrabold text-emerald-900">⭐ {t('PottuPaarkalaam Plus', 'PottuPaarkalaam Plus')}</p>
+        <p className="text-xs text-emerald-900/80">
+          {t('HD pictures, pictures kept 30 days, 4th and 5th photo.', 'HD தரப் படங்கள், படங்கள் 30 நாட்கள் வைக்கப்படும், 4-வது, 5-வது புகைப்படம்.')}{' '}
+          <b>{t(`Active until ${formatDay(until, false)}.`, `${formatDay(until, true)} வரை செல்லும்.`)}</b>
+        </p>
+        <Button variant="secondary" onClick={onRecharge} className="min-h-10 w-full text-sm">{t('Extend', 'நீட்டி')}</Button>
+      </div>
+    )
+  }
+  if (!hasPlans) return null
+  return (
+    <button type="button" onClick={onRecharge} className="flex w-full items-center justify-between gap-3 rounded-2xl bg-marigold-50 p-4 text-left ring-1 ring-marigold-200">
+      <span className="min-w-0">
+        <span className="block text-sm font-extrabold text-marigold-900">⭐ {ta ? 'Plus பெறுங்கள்' : 'Get Plus'}</span>
+        <span className="block text-xs text-marigold-900/80">{t('HD pictures, pictures kept 30 days, 4th and 5th photo.', 'HD தரப் படங்கள், படங்கள் 30 நாட்கள் வைக்கப்படும், 4-வது, 5-வது புகைப்படம்.')}</span>
+      </span>
+      <span aria-hidden="true" className="shrink-0 text-lg font-black text-marigold-900">›</span>
+    </button>
   )
 }
 
@@ -311,6 +342,7 @@ export default function PottuApp() {
   }
 
   const credits = current.account.freeLeft + current.account.credits
+  const plusUntil = plusActiveUntil(current.account.plusUntil)
   const coupleOn = current.settings.couple.enabled && current.account.coupleOptIn
   const tabs = TABS.filter(item => item.id !== 'couple' || coupleOn)
   const shownTab: Tab = tabs.some(item => item.id === tab) ? tab : 'tryon'
@@ -326,8 +358,8 @@ export default function PottuApp() {
           <div className="flex shrink-0 items-center gap-1.5">
             <LanguageToggle />
             <button type="button" onClick={() => setTab('recharge')} className="rounded-full bg-marigold-50 px-3 py-1.5 text-sm font-extrabold text-marigold-900 shadow-sm ring-1 ring-marigold-200"
-              aria-label={t(`${credits} credits. Recharge`, `${credits} கிரெடிட்கள். ரீசார்ஜ்`)}>
-              🪙 {credits}
+              aria-label={plusUntil ? t(`Plus active. ${credits} credits. Recharge`, `Plus செயலில் உள்ளது. ${credits} கிரெடிட்கள். ரீசார்ஜ்`) : t(`${credits} credits. Recharge`, `${credits} கிரெடிட்கள். ரீசார்ஜ்`)}>
+              {plusUntil ? '⭐' : '🪙'} {credits}
             </button>
             <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('Account', 'கணக்கு')}
               className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-sm font-black text-brand-800">
@@ -399,7 +431,12 @@ export default function PottuApp() {
             </div>
             <p className="text-sm text-stone-600">{t('Signed in as', 'உள்நுழைந்த கணக்கு:')} <b>{current.user.email ?? (current.user.phone ? `+91 ${formatMobile(current.user.phone)}` : '')}</b></p>
             <p className="text-xs text-stone-500">{t('Your customer code:', 'உங்கள் வாடிக்கையாளர் குறியீடு:')} <b>{customerCode(session.user.id)}</b></p>
+            <PlusCard until={plusUntil} hasPlans={current.settings.plans.length > 0} onRecharge={() => {
+              setMenuOpen(false)
+              setTab('recharge')
+            }} />
             <InviteCard account={current.account} maxFriends={current.settings.referralMaxPerPerson} />
+            <FamilyCard account={current.account} onAccount={setAccount} />
             <MobileRow account={current.account} widget={current.settings.phoneWidget} onAccount={setAccount} />
             {current.user.email && <EmailChoices account={current.account} onAccount={setAccount} />}
             {current.settings.couple.enabled && (
