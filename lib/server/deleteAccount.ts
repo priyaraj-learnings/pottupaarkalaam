@@ -4,6 +4,7 @@ import { isAdmin, type SignedInUser } from '@/lib/server/auth'
 import { ApiError, dbError } from '@/lib/server/http'
 import { logEvent } from '@/lib/server/audit'
 import { purgeAllForUser } from '@/lib/server/looks'
+import { removeGalleryOf } from '@/lib/server/pictureExtras'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
 // "Delete my account" (DPDP Act 2023, sections 6(4) and 12): the photos and
@@ -25,6 +26,8 @@ export async function deleteAccount(user: SignedInUser, request?: Request) {
     throw new ApiError(409, 'UNDER_REVIEW', 'This account is under review, so it cannot be deleted yet. Write to us from the Complaints page and we will delete it once the review is finished.')
   }
   await purgeAllForUser(user.id)
+  // Gallery copies the person shared.
+  await removeGalleryOf(user.id)
   // The bank's messages about this person's payments lose the payer's name.
   const { error: alertsError } = await supabaseAdmin.rpc('forget_payment_alerts', { p_user_id: user.id })
   if (alertsError) throw dbError(alertsError, 'Unable to delete your account')

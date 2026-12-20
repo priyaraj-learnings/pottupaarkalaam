@@ -13,6 +13,8 @@
 export const MAX_GARMENTS = 3
 export const MAX_GARMENTS_PAID = 5
 export const RETENTION_DAYS = 3
+// Plus members' photos and pictures are kept this long.
+export const PLUS_RETENTION_DAYS = 30
 export const PHOTO_BUCKET = 'try-on-photos'
 
 // Bump when the consent card or /terms changes: everyone is asked to agree

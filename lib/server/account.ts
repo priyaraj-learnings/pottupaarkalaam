@@ -8,6 +8,17 @@ import { logEvent } from '@/lib/server/audit'
 import { settleReferral } from '@/lib/server/growth'
 import { msg91Settings, verifyMsg91Token } from '@/lib/server/phoneLogin'
 
+export type Plan = {
+  code: string
+  name: string
+  nameTa: string
+  description: string
+  descriptionTa: string
+  priceInr: number
+  credits: number
+  days: number
+}
+
 export type Account = {
   credits: number
   freeCreditsPerMonth: number
@@ -40,6 +51,11 @@ export type Account = {
   blockedReason: string | null
   // When the itemised "how my data is used" notice was agreed to (null: ask).
   dataConsentAt: string | null
+  // PottuPaarkalaam Plus perks until this time (null: none).
+  plusUntil: string | null
+  // In someone's family: the account holder's id; and this account's own family code.
+  familyOwnerId: string | null
+  familyCode: string
 }
 
 export type AppSettings = {
@@ -70,6 +86,10 @@ export type AppSettings = {
   googleReviewUrl: string | null
   // On receipts, once registered for GST.
   gstin: string | null
+  // Plus and occasion packs on sale (lib/server/account.ts loadPlans).
+  plans: Plan[]
+  // The Google rating shown on the welcome page, if the admin set it.
+  googleRating: { rating: number; count: number } | null
 }
 
 type SettingsRow = {
@@ -91,6 +111,8 @@ type SettingsRow = {
   starter_pack_credits?: number
   google_review_url?: string | null
   gstin?: string | null
+  google_rating?: number | string | null
+  google_rating_count?: number | null
   free_credits_per_month: number
   standard_rate_inr: number
   bulk_rate_inr: number
@@ -102,7 +124,7 @@ type SettingsRow = {
 export function settingsFromRow(row: SettingsRow | null): AppSettings {
   if (!row) {
     return { upiId: null, upiQrText: null, upiAppButtons: false, payeeName: null, supportContact: null, pricing: DEFAULT_PRICING, phoneWidget: null,
-      couple: { enabled: false, credits: DEFAULT_COUPLE_CREDITS }, extraPhotos: { enabled: false, credits: 1 }, referralCredits: 0, referralMaxPerPerson: 0, starterPack: null, googleReviewUrl: null, gstin: null }
+      couple: { enabled: false, credits: DEFAULT_COUPLE_CREDITS }, extraPhotos: { enabled: false, credits: 1 }, referralCredits: 0, referralMaxPerPerson: 0, starterPack: null, googleReviewUrl: null, gstin: null, plans: [], googleRating: null }
   }
   // Never the auth key: these settings go to the browser.
   const widgetId = row.msg91_widget_id?.trim()
@@ -123,6 +145,8 @@ export function settingsFromRow(row: SettingsRow | null): AppSettings {
       ? { amountInr: row.starter_pack_inr as number, credits: row.starter_pack_credits as number } : null,
     googleReviewUrl: row.google_review_url?.trim() || null,
     gstin: row.gstin ?? null,
+    plans: [],
+    googleRating: row.google_rating != null && row.google_rating_count ? { rating: Number(row.google_rating), count: row.google_rating_count } : null,
     pricing: {
       freeCreditsPerMonth: row.free_credits_per_month,
       standardRateInr: row.standard_rate_inr,
@@ -135,9 +159,26 @@ export function settingsFromRow(row: SettingsRow | null): AppSettings {
 }
 
 export async function loadSettings(): Promise<AppSettings> {
-  const { data, error } = await supabaseAdmin.from('app_settings').select('*').eq('id', true).maybeSingle()
+  const [{ data, error }, plans] = await Promise.all([
+    supabaseAdmin.from('app_settings').select('*').eq('id', true).maybeSingle(),
+    loadPlans().catch(() => [] as Plan[]),
+  ])
   if (error) throw dbError(error, 'Unable to load settings')
-  return settingsFromRow(data as SettingsRow | null)
+  return { ...settingsFromRow(data as SettingsRow | null), plans }
+}
+
+// Plans on sale, in the admin's order (all of them for /admin).
+export async function loadPlans(includeInactive = false): Promise<Plan[]> {
+  let query = supabaseAdmin.from('plans').select('code, name, name_ta, description, description_ta, price_inr, credits, days, active').order('sort')
+  if (!includeInactive) query = query.eq('active', true)
+  const { data, error } = await query
+  if (error) throw dbError(error, 'Unable to load plans')
+  return (data ?? []).map(row => ({
+    code: row.code as string, name: row.name as string, nameTa: (row.name_ta as string) || (row.name as string),
+    description: row.description as string, descriptionTa: (row.description_ta as string) || (row.description as string),
+    priceInr: row.price_inr as number, credits: row.credits as number, days: row.days as number,
+    ...(includeInactive ? { active: Boolean(row.active) } : {}),
+  }))
 }
 
 // The account (made on first sign-in). acceptTerms records agreement to the
@@ -283,10 +324,13 @@ const RECHARGE_ERRORS: Record<string, (extra: Record<string, unknown>) => string
   INVALID_AMOUNT_STEP: extra => `Enter an amount in multiples of ₹${extra.step}.`,
   UTR_ALREADY_USED: () => 'This UPI reference has already been used. Check the number, or contact us if you paid.',
   TOO_MANY_PENDING: () => 'You have 5 recharges waiting to be checked. Please wait for them first.',
+  UNKNOWN_PLAN: () => 'This plan is not on sale any more. Please choose again.',
+  PLAN_AMOUNT: extra => `This plan costs ₹${extra.price}. Pay exactly that amount.`,
 }
 
 export async function submitRecharge(user: SignedInUser, body: unknown) {
-  const input = (body ?? {}) as { amountInr?: unknown; utr?: unknown }
+  const input = (body ?? {}) as { amountInr?: unknown; utr?: unknown; planCode?: unknown }
+  const planCode = typeof input.planCode === 'string' && /^[A-Z0-9_]{2,20}$/.test(input.planCode) ? input.planCode : null
   const amountInr = Number(input.amountInr)
   const utr = normalizeUtr(String(input.utr ?? ''))
   if (!utr) throw new ApiError(400, 'INVALID_UTR', RECHARGE_ERRORS.INVALID_UTR({}))
@@ -301,6 +345,7 @@ export async function submitRecharge(user: SignedInUser, body: unknown) {
     p_email: user.email ?? (user.phone ? `+91 ${formatMobile(user.phone)}` : ''),
     p_amount_inr: amountInr,
     p_utr: utr,
+    p_plan_code: planCode,
   })
   if (error) throw dbError(error, 'Unable to save the recharge')
   const result = data as { error?: string; recharge?: RechargeRow } & Record<string, unknown>

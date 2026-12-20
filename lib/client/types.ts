@@ -2,6 +2,17 @@ import type { CoupleRole, GarmentSource, LookKind, PairRole, Pricing, StarterPac
 
 // What the API returns (lib/server/*), for the screens.
 
+export type Plan = {
+  code: string
+  name: string
+  nameTa: string
+  description: string
+  descriptionTa: string
+  priceInr: number
+  credits: number
+  days: number
+}
+
 export type Account = {
   credits: number
   freeCreditsPerMonth: number
@@ -34,6 +45,11 @@ export type Account = {
   blockedReason: string | null
   // When the itemised "how my data is used" notice was agreed to (null: ask).
   dataConsentAt: string | null
+  // PottuPaarkalaam Plus perks until this time (null: none).
+  plusUntil: string | null
+  // In someone's family: the account holder's id; and this account's own family code.
+  familyOwnerId: string | null
+  familyCode: string
 }
 
 export type AppSettings = {
@@ -61,6 +77,10 @@ export type AppSettings = {
   googleReviewUrl: string | null
   // On receipts, once registered for GST.
   gstin: string | null
+  // Plus and occasion packs on sale (lib/server/account.ts loadPlans).
+  plans: Plan[]
+  // The Google rating shown on the welcome page, if the admin set it.
+  googleRating: { rating: number; count: number } | null
 }
 
 export type Me = {
@@ -90,6 +110,8 @@ export type LookView = {
   canReport?: boolean
   problemStatus?: 'OPEN' | 'REFUNDED' | 'DECLINED' | null
   problemReply?: string | null
+  // Offered for the public gallery: 'PENDING' or 'APPROVED' (null: not shared).
+  galleryStatus?: string | null
 }
 
 export type RechargeView = {
