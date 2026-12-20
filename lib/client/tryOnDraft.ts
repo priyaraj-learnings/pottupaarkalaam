@@ -22,6 +22,8 @@ export type TryOnDraft = {
   photo: Blob
   // The occasion background ('' or absent: the photo's own).
   background?: string
+  // The blouse design code ('' or absent: the tailor's choice).
+  blouseDesign?: string
   savedAt: number
 }
 

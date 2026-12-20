@@ -16,6 +16,9 @@ import { useLanguage, useT } from '@/lib/client/language'
 import { useCategoryName, useSourceName } from '@/lib/client/categoryNames'
 import { SampleModelPicker, type SampleModel } from '@/components/SampleModels'
 import { BackgroundPicker } from '@/components/BackgroundPicker'
+import { BlouseDesignPicker } from '@/components/BlouseDesignPicker'
+import { MoreBlouseDesigns, type BlouseRedoOption } from '@/components/MoreBlouseDesigns'
+import { blouseDesignName, hasBlouse } from '@/lib/client/blouseDesigns'
 import { ReviewPrompt } from '@/components/Growth'
 import { checkPersonPhoto, problemText, type PhotoProblem } from '@/lib/client/photoCheck'
 import { clearDraft, loadDraft, saveDraft } from '@/lib/client/tryOnDraft'
@@ -24,6 +27,18 @@ import { canPair, freeCreditsReturnDay, sourceFor, MAX_GARMENTS, MAX_GARMENTS_PA
 
 type Item = { id: string; blob: Blob; url: string; category: string; source: GarmentSource }
 type Photo = { blob: Blob; url: string }
+// What a look was made from, for "Try again" and "Other blouse designs".
+type RetryData = { items: Item[]; paired: boolean; photo: Photo; background: string; blouseDesign: string }
+type SubmitOptions = {
+  // "Try again": the failed look this replaces.
+  replaceLookId?: string
+  // Added after the pictures already shown ("Other blouse designs").
+  append?: boolean
+  // The customer's photo when it is not in state yet (a resumed draft).
+  photo?: Photo
+  background?: string
+  blouseDesign?: string
+}
 
 type CreateResponse = {
   looks: Array<{ id: string; kind: 'SINGLE' | 'PAIR'; credits: number }>
@@ -87,6 +102,8 @@ export default function TryOn({ account: signedInAccount, settings, onAccount, o
   const [modelId, setModelId] = useState<string | null>(null)
   // An occasion background ('' keeps the photo's own).
   const [background, setBackground] = useState('')
+  // A blouse design code for a saree or lehenga ('' = the tailor's choice).
+  const [blouseDesign, setBlouseDesign] = useState('')
   const [preparing, setPreparing] = useState(false)
   const [pairingFrom, setPairingFrom] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
@@ -94,8 +111,8 @@ export default function TryOn({ account: signedInAccount, settings, onAccount, o
   const [error, setError] = useState<{ message: string; recharge?: boolean } | null>(null)
   const [results, setResults] = useState<LookView[]>([])
   const [showResults, setShowResults] = useState(false)
-  // What each look was made from, for "Try again".
-  const [retryFrom, setRetryFrom] = useState<Record<string, { items: Item[]; paired: boolean }>>({})
+  // What each look was made from, for "Try again" and "Other blouse designs".
+  const [retryFrom, setRetryFrom] = useState<Record<string, RetryData>>({})
 
   const clothesCamera = useRef<HTMLInputElement>(null)
   const clothesGallery = useRef<HTMLInputElement>(null)
@@ -287,10 +304,14 @@ export default function TryOn({ account: signedInAccount, settings, onAccount, o
   // Try on
   // ---------------------------------------------------------------------------
 
-  // usePhoto: the customer's photo when it is not in state yet (a resumed draft).
-  async function submit(chosen: Item[], chosenPairs: Array<[string, string]>, replaceLookId?: string, usePhoto?: Photo, useBackground = background) {
-    const photo_ = usePhoto ?? photo
-    if (!photo_) return
+  // Returns whether the pictures were started.
+  async function submit(chosen: Item[], chosenPairs: Array<[string, string]>, options: SubmitOptions = {}): Promise<boolean> {
+    const { replaceLookId, append = false } = options
+    const photo_ = options.photo ?? photo
+    const useBackground = options.background ?? background
+    // Only where the outfit has a blouse (the server ignores it otherwise too).
+    const useDesign = hasBlouse(chosen.map(item => item.category)) ? options.blouseDesign ?? blouseDesign : ''
+    if (!photo_) return false
     setSubmitting(true)
     setError(null)
     try {
@@ -301,17 +322,18 @@ export default function TryOn({ account: signedInAccount, settings, onAccount, o
       const pairIndexes = chosenPairs.map(([a, b]) => [chosen.findIndex(item => item.id === a), chosen.findIndex(item => item.id === b)])
       form.append('pairs', JSON.stringify(pairIndexes))
       if (useBackground) form.append('background', useBackground)
+      if (useDesign) form.append('blouseDesign', useDesign)
 
       const local = planLooks(chosen.map(item => ({ category: item.category, source: item.source })), pairIndexes as Array<[number, number]>, planOptions)
       const created = await api<CreateResponse>('/api/try-ons', { method: 'POST', body: form })
       onAccount(created.account)
 
       const now = new Date().toISOString()
-      const sources: Record<string, { items: Item[]; paired: boolean }> = {}
+      const sources: Record<string, RetryData> = {}
       const placeholders: LookView[] = created.looks.map((look, index) => {
         const planned = local.ok ? local.looks[index] : null
         const garments = planned?.garments ?? []
-        sources[look.id] = { items: garments.map(garment => chosen[garment.index]), paired: look.kind === 'PAIR' }
+        sources[look.id] = { items: garments.map(garment => chosen[garment.index]), paired: look.kind === 'PAIR', photo: photo_, background: useBackground, blouseDesign: useDesign }
         return {
           id: look.id, kind: look.kind, credits: look.credits, status: 'QUEUED',
           garments: garments.map(({ category, source: garmentSource, role }) => ({ category, source: garmentSource, role })),
@@ -321,19 +343,23 @@ export default function TryOn({ account: signedInAccount, settings, onAccount, o
       setRetryFrom(current => ({ ...current, ...sources }))
       setResults(current => replaceLookId
         ? current.flatMap(look => (look.id === replaceLookId ? placeholders : [look]))
-        : placeholders)
+        : append ? [...current, ...placeholders] : placeholders)
       setShowResults(true)
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      if (!append) window.scrollTo({ top: 0, behavior: 'smooth' })
+      return true
     } catch (submitError) {
       if (submitError instanceof ApiFailure && submitError.code === 'TERMS_REQUIRED') {
         onTermsNeeded()
-        return
+        return false
       }
       // The account changed (for example a new month): load it again.
       if (submitError instanceof ApiFailure && submitError.code === 'EXTRA_PHOTOS_NOT_ALLOWED') onTermsNeeded()
       const recharge = submitError instanceof ApiFailure && submitError.code === 'INSUFFICIENT_CREDITS'
       setError({ message: errorMessage(submitError), recharge })
-      if (replaceLookId) toast(errorMessage(submitError), 'error')
+      if (replaceLookId || append) {
+        toast(errorMessage(submitError), 'error', recharge ? { label: t('Recharge', 'ரீசார்ஜ்'), onClick: onRecharge } : undefined)
+      }
+      return false
     } finally {
       setSubmitting(false)
     }
@@ -363,7 +389,7 @@ export default function TryOn({ account: signedInAccount, settings, onAccount, o
   async function startSignIn() {
     if (!photo || !guest) return
     await saveDraft({
-      category, source, photo: photo.blob, background,
+      category, source, photo: photo.blob, background, blouseDesign,
       items: items.map(item => ({ blob: item.blob, category: item.category, source: item.source })),
       pairs: pairs.map(([a, b]) => [indexOf(a), indexOf(b)] as [number, number]),
     }).catch(() => undefined)
@@ -391,8 +417,9 @@ export default function TryOn({ account: signedInAccount, settings, onAccount, o
       setPairs(restoredPairs)
       setPhoto(restoredPhoto)
       setBackground(draft.background ?? '')
+      setBlouseDesign(draft.blouseDesign ?? '')
       toast(t('Making your picture now.', 'உங்கள் படம் இப்போது தயாராகிறது.'))
-      await submit(restored, restoredPairs, undefined, restoredPhoto, draft.background ?? '')
+      await submit(restored, restoredPairs, { photo: restoredPhoto, background: draft.background ?? '', blouseDesign: draft.blouseDesign ?? '' })
     })
     // Once, when the signed-in try-on screen first opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -401,9 +428,37 @@ export default function TryOn({ account: signedInAccount, settings, onAccount, o
   function retry(look: LookView) {
     const from = retryFrom[look.id]
     if (!from) return
-    const chosenPairs: Array<[string, string]> = from.paired ? [[from.items[0].id, from.items[1].id]] : []
-    void submit(from.items, chosenPairs, look.id)
+    void submit(from.items, pairsOf(from), { replaceLookId: look.id, photo: from.photo, background: from.background, blouseDesign: from.blouseDesign })
   }
+
+  function pairsOf(from: RetryData): Array<[string, string]> {
+    return from.paired ? [[from.items[0].id, from.items[1].id]] : []
+  }
+
+  // The same clothes and photo again, one normal try per chosen blouse design,
+  // added after the pictures already shown.
+  async function moreDesigns(lookId: string, designs: string[]) {
+    const from = retryFrom[lookId]
+    if (!from) return
+    let started = 0
+    for (const design of designs) {
+      const ok = await submit(from.items, pairsOf(from), { append: true, photo: from.photo, background: from.background, blouseDesign: design })
+      if (!ok) break
+      started += 1
+    }
+    if (started) {
+      toast(t(`Making ${started} more picture${started === 1 ? '' : 's'}: ${designs.slice(0, started).map(code => blouseDesignName(code, t)).join(', ')}.`,
+        `மேலும் ${started} ${started === 1 ? 'படம்' : 'படங்கள்'} தயாராகின்றன: ${designs.slice(0, started).map(code => blouseDesignName(code, t)).join(', ')}.`))
+    }
+  }
+
+  // Finished saree / lehenga pictures from this screen, which can be made again with other blouse designs.
+  const blouseRedo: BlouseRedoOption[] = results.flatMap(look => {
+    const main = look.garments.find(garment => garment.category === 'SAREE' || garment.category === 'LEHENGA')
+    const from = retryFrom[look.id]
+    if (look.status !== 'COMPLETED' || !look.imageUrl || look.kind === 'COUPLE' || !main || !from) return []
+    return [{ look, category: main.category, design: from.blouseDesign }]
+  })
 
   useLookPolling(results, setResults, onAccount)
 
@@ -432,6 +487,7 @@ export default function TryOn({ account: signedInAccount, settings, onAccount, o
         </div>
         <ReadyAlert making={making} />
         <LookGallery looks={results} onRetry={look => (retryFrom[look.id] ? () => retry(look) : undefined)} />
+        <MoreBlouseDesigns options={blouseRedo} available={available} busy={submitting} onMake={moreDesigns} onRecharge={onRecharge} />
         {results.some(look => look.status === 'COMPLETED' && look.imageUrl) && <InstallAfterPicture />}
         {!making && <ReviewPrompt account={account} reviewUrl={settings?.googleReviewUrl ?? null} />}
         <div className="grid grid-cols-1 gap-2">
@@ -591,6 +647,11 @@ export default function TryOn({ account: signedInAccount, settings, onAccount, o
         <div className="mt-3 border-t border-stone-100 pt-3">
           <BackgroundPicker value={background} onChange={setBackground} />
         </div>
+        {hasBlouse(items.map(item => item.category)) && (
+          <div className="mt-3 border-t border-stone-100 pt-3">
+            <BlouseDesignPicker value={blouseDesign} onChange={setBlouseDesign} />
+          </div>
+        )}
         <input ref={selfieCamera} type="file" accept="image/*" capture="user" className="hidden" onChange={addSelfie} />
         <input ref={selfieGallery} type="file" accept="image/*" className="hidden" onChange={addSelfie} />
       </Card>
