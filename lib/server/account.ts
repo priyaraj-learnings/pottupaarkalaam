@@ -174,8 +174,9 @@ export async function loadPlans(includeInactive = false): Promise<Plan[]> {
   const { data, error } = await query
   if (error) throw dbError(error, 'Unable to load plans')
   return (data ?? []).map(row => ({
-    code: row.code as string, name: row.name as string, nameTa: (row.name_ta as string) || (row.name as string),
-    description: row.description as string, descriptionTa: (row.description_ta as string) || (row.description as string),
+    // Customers see the English when the Tamil is empty; /admin edits the stored values.
+    code: row.code as string, name: row.name as string, nameTa: includeInactive ? row.name_ta as string : (row.name_ta as string) || (row.name as string),
+    description: row.description as string, descriptionTa: includeInactive ? row.description_ta as string : (row.description_ta as string) || (row.description as string),
     priceInr: row.price_inr as number, credits: row.credits as number, days: row.days as number,
     ...(includeInactive ? { active: Boolean(row.active) } : {}),
   }))
