@@ -317,3 +317,26 @@ export function withBackground(prompt: string, background: string | null | undef
   if (!isBackground(background)) return prompt
   return `${prompt}\n\nBACKGROUND: Place the customer in ${BACKGROUND_SCENES[background]}. This replaces the instruction to keep their background; keep their face, body and pose exactly as described above. Light the customer naturally to match the scene. Do not add other people, text or logos.`
 }
+
+// =======================================================
+// BLOUSE DESIGNS (chosen in the app for a saree / lehenga blouse)
+// =======================================================
+
+export const BLOUSE_DESIGNS: Record<string, string> = {
+  BOAT_NECK_ELBOW: 'a wide boat neckline with elbow-length sleeves',
+  HIGH_NECK_FULL: 'a high round collar-less neckline with full-length sleeves',
+  ROUND_NECK_SHORT: 'a simple round neckline with short sleeves',
+  V_NECK_ELBOW: 'a V neckline with elbow-length sleeves',
+  SWEETHEART_SLEEVELESS: 'a sweetheart neckline, sleeveless',
+  PUFF_SLEEVE: 'a round neckline with short gathered puff sleeves',
+  COLLAR_NECK: 'a small stand-up (Chinese) collar with three-quarter sleeves',
+  DEEP_BACK_SHORT: 'a modest front neckline, a deep U back, and short sleeves',
+}
+
+export const isBlouseDesign = (value: unknown): value is string => typeof value === 'string' && value in BLOUSE_DESIGNS
+
+// Only where the outfit has a blouse: saree, lehenga, or a supplied blouse.
+export function withBlouseDesign(prompt: string, design: string | null | undefined, categories: string[]) {
+  if (!isBlouseDesign(design) || !categories.some(category => ['SAREE', 'LEHENGA', 'BLOUSE'].includes(category))) return prompt
+  return `${prompt}\n\nBLOUSE DESIGN: Tailor the blouse (choli) with ${BLOUSE_DESIGNS[design]}. Keep the blouse's fabric, colour and pattern exactly as specified above; change only its cut.`
+}

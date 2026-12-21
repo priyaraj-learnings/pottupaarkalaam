@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 
+import { GalleryShare } from '@/components/GalleryShare'
 import ReportProblem from '@/components/ReportProblem'
+import { TailorSheet } from '@/components/TailorSheet'
 import { Button, formatWhen, Spinner, useToast } from '@/components/ui'
 import { apiBlob, errorMessage } from '@/lib/client/api'
 import { saveToGallery, shareImage } from '@/lib/client/share'
@@ -85,6 +87,11 @@ export default function LookCard({ look, showDate = false, onRetry, onOpen }: { 
   const [reported, setReported] = useState(false)
   const problemStatus = look.problemStatus ?? (reported ? 'OPEN' : null)
   const canReport = Boolean(look.canReport) && !problemStatus
+  const [tailorOpen, setTailorOpen] = useState(false)
+  // Changed from this card (shared or removed); undefined: as the list says.
+  const [galleryChange, setGalleryChange] = useState<string | null | undefined>(undefined)
+  const galleryStatus = galleryChange !== undefined ? galleryChange : look.galleryStatus ?? null
+  const linkClass = 'min-h-8 text-xs font-semibold text-stone-500 underline disabled:opacity-50'
 
   const subtitle = look.garments.map(garment => ta ? sourceName(garment.source) : SOURCE_LABELS[garment.source].split(' ')[0].toLowerCase()).join(' + ')
   const alt = look.kind === 'COUPLE'
@@ -138,10 +145,12 @@ export default function LookCard({ look, showDate = false, onRetry, onOpen }: { 
               aria-label={t('Share on WhatsApp', 'WhatsApp-இல் பகிர்')} className="min-h-10 gap-1.5 px-2 text-sm"><WhatsAppIcon /> {t('Share', 'பகிர்')}</Button>
           </div>
         )}
-        {look.status === 'COMPLETED' && canReport && (
-          <button type="button" onClick={() => setReportOpen(true)} className="min-h-8 w-full text-center text-xs font-semibold text-stone-500 underline">
-            {t('Report a problem', 'பிரச்சனையைத் தெரிவி')}
-          </button>
+        {look.status === 'COMPLETED' && (
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
+            <button type="button" onClick={() => setTailorOpen(true)} className={linkClass}>{t('Send to tailor', 'தையல்காரருக்கு அனுப்பு')}</button>
+            <GalleryShare lookId={look.id} status={galleryStatus} onStatus={setGalleryChange} linkClass={linkClass} />
+            {canReport && <button type="button" onClick={() => setReportOpen(true)} className={linkClass}>{t('Report a problem', 'பிரச்சனையைத் தெரிவி')}</button>}
+          </div>
         )}
         {problemStatus && (
           <div className={`rounded-xl px-2.5 py-1.5 text-xs ${problemStatus === 'REFUNDED' ? 'bg-emerald-50 text-emerald-800' : problemStatus === 'DECLINED' ? 'bg-stone-100 text-stone-700' : 'bg-amber-50 text-amber-900'}`}>
@@ -157,6 +166,7 @@ export default function LookCard({ look, showDate = false, onRetry, onOpen }: { 
           <Button variant="secondary" onClick={onRetry} className="min-h-10 w-full text-sm">{t('Try again', 'மீண்டும் முயற்சி செய்')}</Button>
         )}
       </div>
+      {tailorOpen && <TailorSheet look={look} onClose={() => setTailorOpen(false)} />}
       {canReport && <ReportProblem lookId={look.id} open={reportOpen} onClose={() => setReportOpen(false)} onSent={() => setReported(true)} />}
     </article>
   )

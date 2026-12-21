@@ -2,7 +2,9 @@
 
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 
+import { GalleryCard } from '@/components/admin/GalleryCard'
 import { SampleModelsCard, ShopsCard } from '@/components/admin/GrowthCards'
+import { PlansCard } from '@/components/admin/PlansCard'
 import { SubTabs, useSubTab, type SubTab } from '@/components/admin/SubTabs'
 import type { Overview } from '@/components/admin/types'
 import { Button, Card, formatWhen, Notice, Spinner, useToast } from '@/components/ui'
@@ -117,6 +119,8 @@ function SettingsForm({ overview, onSaved, section }: { overview: Overview; onSa
     starterPackInr: String(settings.starterPack?.amountInr ?? 0),
     starterPackCredits: String(settings.starterPack?.credits ?? 0),
     googleReviewUrl: settings.googleReviewUrl ?? '',
+    googleRating: settings.googleRating ? String(settings.googleRating.rating) : '',
+    googleRatingCount: settings.googleRating ? String(settings.googleRating.count) : '',
     paymentSenders: overview.paymentSms.senders.join(', '),
     gstin: settings.gstin ?? '',
   })
@@ -293,6 +297,13 @@ function SettingsForm({ overview, onSaved, section }: { overview: Overview; onSa
             Empty: not asked.
           </p>
           {field('googleReviewUrl', 'Google review link', { placeholder: 'https://g.page/r/…/review' })}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {field('googleRating', 'Google rating (shown on the welcome page)', { inputMode: 'decimal', placeholder: 'e.g. 4.8' })}
+            {field('googleRatingCount', 'Number of Google reviews', { inputMode: 'numeric', placeholder: 'e.g. 37' })}
+          </div>
+          <p className="text-xs text-stone-500">
+            Copy them from your Google Business Profile. Leave empty to hide. Only real numbers: they are shown to customers.
+          </p>
         </div>
       </Card>
 
@@ -456,7 +467,8 @@ export default function SettingsTab({ overview, onSaved }: { overview: Overview 
       <SettingsForm key={JSON.stringify(overview.settings) + JSON.stringify(overview.aiRates) + JSON.stringify(overview.phoneLogin)} overview={overview} onSaved={onSaved} section={section} />
       {section === 'payments' && <PaymentSmsCard status={overview.paymentSms} />}
       {section === 'email' && <EmailCard status={overview.email} onChanged={onSaved} />}
-      {section === 'growth' && <><SampleModelsCard /><ShopsCard /></>}
+      {section === 'prices' && <PlansCard />}
+      {section === 'growth' && <><SampleModelsCard /><GalleryCard /><ShopsCard /></>}
     </div>
   )
 }

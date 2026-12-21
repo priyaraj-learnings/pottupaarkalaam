@@ -68,9 +68,17 @@ export function TermsContent() {
             depends on the recharge amount, as shown in the app before you pay. Credits are added when the payment is
             confirmed, usually within a few hours.</li>
           <li>Paid credits do not expire while the service runs. Credits can be used only on PottuPaarkalaam: they cannot
-            be transferred to another account, sold, or exchanged for cash, except for the refunds in section 5.</li>
+            be transferred to another account, sold, or exchanged for cash, except for the refunds in section 5 and sending
+            paid credits to your family members (below).</li>
           <li>The prices shown in the app are the full prices: nothing is added when you pay.</li>
           <li>If a picture cannot be made, its credits are returned automatically.</li>
+          <li><b>Plans (PottuPaarkalaam Plus and occasion packs):</b> a plan is bought like a recharge, for exactly the price
+            shown, and gives the credits and the number of days shown. For those days you also get HD pictures, pictures
+            kept 30 days instead of 3, and a 4th and 5th photo. <b>A plan never renews by itself</b>: when its days end, the
+            extra perks end and you buy again only if you want. Its credits are paid credits and stay after the days end.</li>
+          <li><b>Family:</b> up to 3 family members can join your family with your family code, and you can send them your
+            paid credits (free credits stay with each person). Credits sent cannot be taken back. Members can leave, and you
+            can remove them, at any time.</li>
           <li><b>Starter pack:</b> when offered, your first recharge can be the starter pack shown in the app (its price and
             credits), even below the smallest recharge. Once per account; its credits are paid credits like any other.</li>
           <li><b>Sample models:</b> you may try clothes on the sample models shown in the app instead of your own photo. Use

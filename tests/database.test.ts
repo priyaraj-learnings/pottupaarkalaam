@@ -760,3 +760,40 @@ describe('compliance', () => {
     expect(await one('select public.purge_compliance_records() as r')).toEqual({ registrations: 1, log: 1 })
   })
 })
+
+describe('plans, family and Plus perks', () => {
+  const plan = (userId: string, amount: number, utr: string, code: string | null) =>
+    one<Result>(`select public.submit_recharge($1, 'x@example.com', $2, $3, $4) as r`, [userId, amount, utr, code])
+
+  it('sells a plan for exactly its price and starts Plus when the payment is approved', async () => {
+    await db.query(`update public.plans set active = true where code = 'PLUS'`)
+    const user = await newUser('plus@example.com')
+    expect(await plan(user, 150, '720000000001', 'PLUS')).toEqual({ error: 'PLAN_AMOUNT', price: 149 })
+    expect(await plan(user, 149, '720000000002', 'NOPE')).toEqual({ error: 'UNKNOWN_PLAN' })
+    const { recharge } = await plan(user, 149, '720000000003', 'PLUS')
+    expect(recharge).toMatchObject({ credits: 30, plan_code: 'PLUS', status: 'PENDING' })
+    expect((await account(user)).plusUntil ?? null).toBeNull()
+    await alert('720000000003', 149)
+    const after = await account(user)
+    expect(after.credits).toBe(30)
+    expect(Date.parse(after.plusUntil as string)).toBeGreaterThan(Date.now() + 29 * 86_400_000)
+    expect(after.paidThisMonth).toBe(true)
+  })
+
+  it('lets a family member join with the code and receive credits', async () => {
+    const holder = await newUser('family-holder@example.com')
+    await db.query(`select public.adjust_credits('family-holder@example.com', null, 10, 'Gift')`)
+    const member = await newUser('family-member@example.com')
+    const code = (await account(holder)).familyCode as string
+    expect(await one('select public.join_family($1, $2) as r', [holder, code])).toEqual({ error: 'OWN_CODE' })
+    expect(await one('select public.join_family($1, $2) as r', [member, code.toLowerCase()])).toEqual({ joined: true })
+    expect(await account(member)).toMatchObject({ familyOwnerId: holder })
+    expect(await one('select public.send_family_credits($1, $2, 20) as r', [holder, member])).toMatchObject({ error: 'NOT_ENOUGH_CREDITS' })
+    expect(await one('select public.send_family_credits($1, $2, 4) as r', [holder, member])).toMatchObject({ sent: 4 })
+    expect((await account(holder)).credits).toBe(6)
+    expect((await account(member)).credits).toBe(4)
+    // Only the holder's own family members.
+    const stranger = await newUser('family-stranger@example.com')
+    expect(await one('select public.send_family_credits($1, $2, 1) as r', [holder, stranger])).toEqual({ error: 'NOT_IN_FAMILY' })
+  })
+})
