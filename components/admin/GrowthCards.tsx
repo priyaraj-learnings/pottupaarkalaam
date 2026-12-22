@@ -20,6 +20,17 @@ export function SampleModelsCard() {
   const [agreed, setAgreed] = useState(false)
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
+  // The chosen photo and its preview (the file box itself is hidden).
+  const [chosen, setChosen] = useState<{ file: File; url: string } | null>(null)
+
+  function pick(event: React.ChangeEvent<HTMLInputElement>) {
+    const next = event.target.files?.[0]
+    if (!next) return
+    setChosen(current => {
+      if (current) URL.revokeObjectURL(current.url)
+      return { file: next, url: URL.createObjectURL(next) }
+    })
+  }
 
   useEffect(() => {
     api<{ models: SampleModel[] }>('/api/admin/sample-models').then(result => setModels(result.models)).catch(error => toast(errorMessage(error), 'error'))
@@ -27,7 +38,7 @@ export function SampleModelsCard() {
 
   async function add(event: FormEvent) {
     event.preventDefault()
-    const photo = file.current?.files?.[0]
+    const photo = chosen?.file
     if (!photo) {
       toast('Choose a photo.', 'error')
       return
@@ -43,6 +54,8 @@ export function SampleModelsCard() {
       setLabel('')
       setAgreed(false)
       if (file.current) file.current.value = ''
+      if (chosen) URL.revokeObjectURL(chosen.url)
+      setChosen(null)
       toast('Sample model added.')
     } catch (addError) {
       toast(errorMessage(addError), 'error')
@@ -86,7 +99,19 @@ export function SampleModelsCard() {
           </div>
         )}
         <form onSubmit={add} className="grid max-w-xl gap-3 rounded-2xl bg-stone-50 p-3">
-          <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="text-sm" />
+          <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={pick} />
+          <div className="flex items-center gap-3">
+            {chosen && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={chosen.url} alt="Chosen photo" className="h-24 w-16 shrink-0 rounded-lg object-cover ring-1 ring-stone-200" />
+            )}
+            <div className="min-w-0 space-y-1">
+              <Button type="button" variant="secondary" onClick={() => file.current?.click()} className="min-h-10 text-sm">
+                📷 {chosen ? 'Choose another photo' : 'Choose a photo'}
+              </Button>
+              <p className="truncate text-xs text-stone-500">{chosen ? chosen.file.name : 'JPG, PNG or WEBP, up to 10 MB: full length, facing the camera.'}</p>
+            </div>
+          </div>
           <label className="block font-bold">
             Name shown to customers
             <input value={label} onChange={event => setLabel(event.target.value)} maxLength={60} placeholder="e.g. Priya"
@@ -104,7 +129,8 @@ export function SampleModelsCard() {
             <input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600" />
             <span>The person in this photo agreed in writing to it being shown to customers and used for try-on pictures.</span>
           </label>
-          <Button type="submit" busy={busy} disabled={!agreed} className="min-h-10 text-sm">Add sample model</Button>
+          <Button type="submit" busy={busy} disabled={!agreed || !chosen} className="min-h-10 text-sm">Add sample model</Button>
+          {(!chosen || !agreed) && <p className="-mt-1 text-xs text-stone-500">Choose a photo and tick the agreement to add the model.</p>}
         </form>
       </div>
     </Card>
